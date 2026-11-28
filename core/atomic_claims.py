@@ -19,7 +19,7 @@ from core.volatility import classify_volatility
 
 
 NON_VERIFIABLE_PATTERNS: Tuple[Tuple[re.Pattern[str], VerifiabilityStatus], ...] = (
-    (re.compile(r"(?i)\b(i\s+think|in\s+my\s+opinion|arguably|probably\s+the\s+best|best\s+(?:choice|tool|framework)|should\s+probably|imo\b|personally\s+believe)\b"), "opinion"),
+    (re.compile(r"(?i)\b(i\s+think|in\s+my\s+(?:opinion|view)|arguably|probably\s+the\s+best|best\s+(?:choice|tool|framework)|should\s+probably|imo\b|personally\s+(?:believe|think|prefer)|looks?\s+(?:much\s+)?(?:better|worse)\s+than|my\s+favorite)\b"), "opinion"),
     (re.compile(r"(?i)\b(will\s+likely|is\s+expected\s+to|could\s+reach|might\s+become|predicted\s+to|forecast\s+to|by\s+203\d|in\s+the\s+future)\b"), "prediction"),
     (re.compile(r"(?i)\b(what\s+if|suppose\s+(?:that\b|[A-Z])|imagine\s+(?:if|how|what|that)\b|hypothetically|if\s+it\s+were|would\s+have\s+been)\b"), "hypothetical"),
     (re.compile(r"(?i)\b(once\s+upon\s+a\s+time|metaphor|poem|fictional\s+story|let's\s+write\s+a\s+story)\b"), "creative"),

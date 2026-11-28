@@ -80,6 +80,7 @@ class FreshGatePipeline:
         repair_mode: Optional[RepairMode] = None,
         bypass_cache: bool = False,
         latency_budget_ms: Optional[int] = None,
+        document: bool = False,
         use_cache: bool = True,
     ) -> VerificationResult:
         """Execute full FreshGate 2.0 verification pipeline on an AI answer."""
@@ -129,7 +130,8 @@ class FreshGatePipeline:
         extraction_res: ExtractionResult
         try:
             try:
-                raw_ext = await self.extractor.extract(
+                extract = getattr(self.extractor, "extract_document", self.extractor.extract) if document else self.extractor.extract
+                raw_ext = await extract(
                     answer_text,
                     generated_at=generated_at,
                     policy_override=policy_dict,
@@ -247,7 +249,11 @@ class FreshGatePipeline:
                 c.explicit_temporal_refs = c.explicit_temporal_refs or enr.explicit_temporal_refs
                 c.answer_generated_at = generated_at or c.answer_generated_at
                 c.volatility_class = c.volatility_class or enr.volatility_class
-                c.verifiability_status = c.verifiability_status or enr.verifiability_status
+                c.verifiability_status = (
+                    enr.verifiability_status
+                    if enr.verifiability_status != "factual"
+                    else (c.verifiability_status or "factual")
+                )
                 c.verification_priority = enr.verification_priority
 
         total_extracted = len(all_claims)
@@ -284,7 +290,7 @@ class FreshGatePipeline:
         ]
         factual_candidates = [c for c in all_claims if c not in non_applicable_claims]
 
-        volatile_claims = triage_claims(factual_candidates)
+        volatile_claims = factual_candidates if document else triage_claims(factual_candidates)
         if policy:
             volatile_claims = [claim for claim in volatile_claims if claim.type in policy.categories]
         metrics.inc_claims_checked(len(volatile_claims) + len(non_applicable_claims))
@@ -353,6 +359,7 @@ class FreshGatePipeline:
                     if policy is None or cached_result_is_eligible(cached_obj, policy):
                         cloned = cached_obj if isinstance(self.cache, SQLiteClaimCache) else (cached_obj.model_copy(deep=True) if hasattr(cached_obj, "model_copy") else cached_obj)
                         cloned.id = c.id
+                        cloned.source_sentence = c.source_sentence
                         cloned.cached = True
                         cloned.dependencies = c.dependencies
                         cloned.verification_id = verification_id

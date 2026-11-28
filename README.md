@@ -24,6 +24,7 @@ test -f .env || cp .env.example .env
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
+python scripts/install_evidence_model.py
 npm ci --prefix dashboard
 npm run build --prefix dashboard
 python -m uvicorn server.app:app --host 127.0.0.1 --port 8000
@@ -59,7 +60,9 @@ The API can return both a canonical verdict and a simpler dashboard label such a
 1. **Extract and triage.** The pipeline separates factual assertions, identifies facts likely to change, and checks for a reusable result under the active policy.
 2. **Search and extract.** Tavily searches can target official sources, historical evidence, recent leadership news, or evidence that would overturn the claim. Standard and deep checks can extract selected pages for more context. Routing depends on the claim, mode, and remaining budget.
 3. **Validate the evidence.** FreshGate checks proposed quotations against retrieved text, groups syndicated copies, and compares scope such as product tier, currency, or billing period. A page’s publication date and a change’s effective date are tracked separately.
-4. **Settle and record.** Rules combine admissible evidence, dates, and source independence. If the AI judge is unavailable, a fallback handles scoped value comparisons and explicit CEO statements, including immediately effective appointments and reinstatements. Ambiguous wording can remain unresolved. The resulting evidence and decision trace support later inspection or replay.
+4. **Settle and record.** Rules combine admissible evidence, dates, and source independence. If the remote judge cannot attribute its decision to sources, a local English-language inference model compares retrieved passages with the claim and classifies support, contradiction, or neutral context. Directional assessments still undergo quote validation and source checks. The Windows launcher installs the pinned tokenizer and quantized model (about 96 MB) on first use. See the [model card](https://huggingface.co/Xenova/nli-deberta-v3-xsmall).
+
+Document uploads process extracted text in batches. Factual claims, including historical statements, are eligible for verification under the selected policy. Word paragraphs and tables and PDF text are supported. Image-only PDF pages require Tesseract OCR or a searchable copy. Each upload accepts up to 50,000 extracted characters.
 
 For the implementation details, see [Tavily integration](TAVILY_INTEGRATION.md), [temporal reasoning](TEMPORAL_ENGINE.md), and [verdict rules](VERDICT_RULES.md).
 

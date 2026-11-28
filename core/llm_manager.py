@@ -11,6 +11,7 @@ Manages all LLM interactions across FreshGate:
 """
 
 import os
+import re
 import time
 import json
 import random
@@ -118,7 +119,7 @@ def classify_http_error(status_code: int, response_body: str, headers: Dict[str,
         except ValueError:
             retry_after = 2.0
 
-    # Parse OpenAI specific reset headers if Retry-After is absent
+    # Parse OpenAI / Groq specific reset headers if Retry-After is absent
     if retry_after is None:
         reset_tokens = headers.get("x-ratelimit-reset-tokens")
         reset_requests = headers.get("x-ratelimit-reset-requests")
@@ -127,6 +128,21 @@ def classify_http_error(status_code: int, response_body: str, headers: Dict[str,
         candidates = [c for c in (parsed_tokens, parsed_requests) if c is not None]
         if candidates:
             retry_after = max(candidates)
+
+    # Fallback: parse "Please try again in X.Xs / Xms" from provider JSON body
+    if retry_after is None and response_body:
+        wait_match = re.search(
+            r"(?:try again|retry)\s+(?:in|after)\s+([0-9]+(?:\.[0-9]+)?)\s*(ms|s|seconds?)?\b",
+            response_body,
+            re.IGNORECASE,
+        )
+        if wait_match:
+            try:
+                val = float(wait_match.group(1))
+                unit = (wait_match.group(2) or "s").lower()
+                retry_after = val / 1000.0 if unit == "ms" else val
+            except ValueError:
+                pass
 
     # Attempt parsing JSON error body
     body_json = {}
@@ -161,18 +177,26 @@ def classify_http_error(status_code: int, response_body: str, headers: Dict[str,
             error_type = LLMErrorType.MALFORMED_REQUEST
             is_transient = False
     elif status_code == 429:
-        # Critical distinction: insufficient_quota vs temporary rate limit
+        # Critical distinction: permanent quota exhaustion vs transient TPM/RPM rate limit.
+        # Providers such as Groq append billing upgrade URLs (".../settings/billing") inside transient TPM 429 messages.
+        has_rate_limit_signal = (
+            err_code in {"rate_limit_exceeded", "tokens_exceeded", "requests_exceeded"}
+            or err_type_str in {"tokens", "requests", "rate_limit_exceeded"}
+            or "tokens per minute" in body_lower
+            or "requests per minute" in body_lower
+            or "rate limit reached" in body_lower
+            or "please try again in" in body_lower
+        )
         if (
-            err_code == "insufficient_quota"
+            err_code in {"insufficient_quota", "billing_not_active"}
             or err_type_str == "insufficient_quota"
-            or "quota" in body_lower
-            or "billing" in body_lower
             or "exceeded your current quota" in body_lower
             or "credit balance is too low" in body_lower
+            or (not has_rate_limit_signal and ("quota" in body_lower or "billing" in body_lower))
         ):
             error_type = LLMErrorType.INSUFFICIENT_QUOTA
             is_transient = False  # NEVER retry permanent quota exhaustion!
-        elif "billing" in err_code:
+        elif "billing" in err_code and not has_rate_limit_signal:
             error_type = LLMErrorType.BILLING_LIMIT
             is_transient = False
         else:
@@ -211,6 +235,7 @@ class ProviderUsageStats:
     total_tokens: int = 0
     remaining_requests_budget: Optional[int] = None
     remaining_tokens_budget: Optional[int] = None
+    token_limit_per_minute: Optional[int] = None
     last_rate_limit_timestamp: Optional[float] = None
     last_error_message: Optional[str] = None
     status: str = "healthy"  # healthy, rate_limited, quota_exhausted, degraded, unavailable
@@ -237,7 +262,7 @@ class LLMProviderManager:
         max_judging_concurrency: int = 5,
         max_pending_queue: int = 50,
         queue_timeout_seconds: float = 8.0,
-        max_retries: int = 3,
+        max_retries: int = 5,
         max_retry_duration_seconds: float = 12.0,
         default_request_timeout_seconds: float = 15.0,
     ):
@@ -259,6 +284,9 @@ class LLMProviderManager:
 
         self._active_requests = 0
         self._queued_requests = 0
+        self._cooldown_until = 0.0
+        self._token_reset_at = 0.0
+        self._low_tpm_lock = asyncio.Lock()
         self._lock = asyncio.Lock()
 
         # Operational metrics & budget tracking
@@ -416,7 +444,7 @@ class LLMProviderManager:
                         headers=headers,
                         effective_key=effective_key,
                         request_type=request_type,
-                        start_time=start_time,
+                        start_time=time.time(),
                         overall_deadline=overall_deadline,
                         base_url=effective_base_url,
                     )
@@ -456,20 +484,58 @@ class LLMProviderManager:
                     )
                 )
 
-            try:
-                # Per-attempt timeout bounded by remaining deadline
-                remaining_deadline = max(1.0, overall_deadline - elapsed)
-                timeout_for_attempt = min(self.default_timeout, remaining_deadline)
+            use_serial_tpm = (
+                (self.stats.token_limit_per_minute is not None and self.stats.token_limit_per_minute <= 25000)
+                or self.stats.rate_limit_count > 0
+            )
+            low_tpm_lock = getattr(self, "_low_tpm_lock", None) if use_serial_tpm else None
 
-                resp = await self._client.post(
+            if low_tpm_lock is None:
+                # Respect shared provider TPM/RPM cooldown set by concurrent siblings before burning another 429
+                cooldown_until = getattr(self, "_cooldown_until", 0.0)
+                if cooldown_until > 0.0:
+                    cooldown_wait = cooldown_until - time.monotonic()
+                    remaining_for_wait = overall_deadline - (time.time() - start_time)
+                    if 0.05 < cooldown_wait < max(0.0, remaining_for_wait - 1.5):
+                        await asyncio.sleep(cooldown_wait)
+                        elapsed = time.time() - start_time
+
+            async def _send_once():
+                nonlocal elapsed, start_time
+                if use_serial_tpm:
+                    # Exclude time spent waiting in _low_tpm_lock from attempt 1's active deadline
+                    if attempt == 1:
+                        start_time = time.time()
+                        elapsed = 0.0
+                    # Wait out active cooldown / low-token window while holding the low-TPM baton
+                    c_wait = getattr(self, "_cooldown_until", 0.0) - time.monotonic()
+                    if c_wait <= 0.05 and (
+                        self.stats.remaining_tokens_budget is not None
+                        and self.stats.remaining_tokens_budget < 4100
+                    ):
+                        c_wait = getattr(self, "_token_reset_at", 0.0) - time.monotonic()
+                    rem_budget = overall_deadline - (time.time() - start_time)
+                    if 0.05 < c_wait < max(0.0, rem_budget - 1.5):
+                        await asyncio.sleep(c_wait)
+                        elapsed = time.time() - start_time
+                rem_dl = max(1.0, overall_deadline - elapsed)
+                t_attempt = min(self.default_timeout, rem_dl)
+                r = await self._client.post(
                     target_url,
                     headers=headers,
                     json=payload,
-                    timeout=timeout_for_attempt,
+                    timeout=t_attempt,
                 )
+                self._update_budget_headers(r.headers)
+                return r, t_attempt
 
-                # Track provider budget headers
-                self._update_budget_headers(resp.headers)
+            timeout_for_attempt = min(self.default_timeout, max(1.0, overall_deadline - elapsed))
+            try:
+                if low_tpm_lock is not None:
+                    async with low_tpm_lock:
+                        resp, timeout_for_attempt = await _send_once()
+                else:
+                    resp, timeout_for_attempt = await _send_once()
 
                 if resp.status_code == 200:
                     data = resp.json()
@@ -483,7 +549,7 @@ class LLMProviderManager:
             except httpx.TimeoutException as e:
                 error_detail = LLMErrorDetail(
                     error_type=LLMErrorType.REQUEST_TIMEOUT,
-                    message=f"Request timeout on connection to {effective_base}: {e}",
+                    message=f"The AI provider at {effective_base} timed out ({type(e).__name__}, attempt timeout {timeout_for_attempt:.1f}s). Retry or select another provider in Profile.",
                     is_transient=True,
                 )
             except httpx.NetworkError as e:
@@ -525,8 +591,13 @@ class LLMProviderManager:
                 )
                 raise LLMProviderException(error_detail)
 
-            # Compute backoff delay with jitter
-            delay = self._compute_backoff(error_detail, attempt)
+            # Compute backoff delay with jitter and coordinate shared cooldown window
+            delay = self._compute_backoff(error_detail, attempt, max_wait=overall_deadline)
+            if error_detail.retry_after_seconds and error_detail.retry_after_seconds > 0:
+                self._cooldown_until = max(
+                    getattr(self, "_cooldown_until", 0.0),
+                    time.monotonic() + error_detail.retry_after_seconds + 0.1,
+                )
             remaining_time = overall_deadline - (time.time() - start_time)
             if delay >= remaining_time:
                 logger.warning(
@@ -548,11 +619,17 @@ class LLMProviderManager:
             )
             await asyncio.sleep(delay)
 
-    def _compute_backoff(self, error_detail: LLMErrorDetail, attempt: int) -> float:
+    def _compute_backoff(
+        self,
+        error_detail: LLMErrorDetail,
+        attempt: int,
+        max_wait: Optional[float] = None,
+    ) -> float:
         """Compute intelligent backoff delay, respecting Retry-After and adding randomized jitter."""
         if error_detail.retry_after_seconds is not None and error_detail.retry_after_seconds > 0:
             # Respect server Retry-After plus a slight randomized margin (0.1 - 0.4s)
-            return min(self.max_retry_duration, error_detail.retry_after_seconds + random.uniform(0.1, 0.4))
+            cap = max(self.max_retry_duration, max_wait or self.max_retry_duration)
+            return min(cap, error_detail.retry_after_seconds + random.uniform(0.1, 0.4))
 
         # Exponential backoff: base 0.5s * 2^(attempt-1), capped at 6.0s
         base_delay = min(6.0, 0.5 * (2 ** (attempt - 1)))
@@ -563,6 +640,8 @@ class LLMProviderManager:
     def _update_budget_headers(self, headers: httpx.Headers):
         req_rem = headers.get("x-ratelimit-remaining-requests")
         tok_rem = headers.get("x-ratelimit-remaining-tokens")
+        tok_lim = headers.get("x-ratelimit-limit-tokens")
+        tok_rst = headers.get("x-ratelimit-reset-tokens")
         if req_rem:
             try:
                 self.stats.remaining_requests_budget = int(req_rem)
@@ -573,6 +652,15 @@ class LLMProviderManager:
                 self.stats.remaining_tokens_budget = int(tok_rem)
             except ValueError:
                 pass
+        if tok_lim:
+            try:
+                self.stats.token_limit_per_minute = int(tok_lim)
+            except ValueError:
+                pass
+        if tok_rst:
+            parsed_rst = parse_reset_duration(tok_rst)
+            if parsed_rst is not None:
+                self._token_reset_at = time.monotonic() + parsed_rst
 
     def _record_success(self, data: Dict[str, Any]):
         self.stats.successful_requests += 1

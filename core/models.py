@@ -28,6 +28,7 @@ class Source(BaseModel):
 class Claim(BaseModel):
     id: str
     text: str
+    source_sentence: Optional[int] = None  # One-based position in the submitted text when known.
     normalized_text: str = ""
     type: str  # e.g., pricing, version, law, leadership, cybersecurity, financial...
     entities: List[str] = Field(default_factory=list)

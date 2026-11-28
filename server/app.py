@@ -840,12 +840,17 @@ async def verify_upload(
         if not is_valid:
             raise HTTPException(status_code=400, detail=reason)
         from core.extractor import extract_text_from_file_bytes
-        extracted_file_text = extract_text_from_file_bytes(file_bytes, filename)
+        try:
+            extracted_file_text = await asyncio.to_thread(extract_text_from_file_bytes, file_bytes, filename)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     combined_text = f"{answer_text.strip()}\n\n{extracted_file_text.strip()}".strip() if answer_text.strip() else extracted_file_text.strip()
     if not combined_text:
         raise HTTPException(status_code=400, detail="No content provided to verify. Submit answer text or a valid document.")
 
+    if len(combined_text) > 50000:
+        raise HTTPException(status_code=413, detail="This verification accepts 50,000 characters. Split the document into smaller sections.")
     verify_req = VerifyRequest(
         answer=combined_text,
         policy_id=policy_id,
@@ -915,6 +920,7 @@ async def verify_upload(
         t0 = time.perf_counter()
         result = await req_pipeline.verify(
             combined_text,
+            document=bool(file_bytes),
             single_flight_scope=getattr(request.state, "correlation_id", None),
             policy=policy,
             owner_id=(user["_id"] if user else None),

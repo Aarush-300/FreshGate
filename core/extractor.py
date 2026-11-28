@@ -58,6 +58,8 @@ For each claim extracted, provide:
 10. "temporal_stability": "high", "medium", or "low".
 
 RULES:
+- Return "source_sentence" as the integer index of the input sentence containing each assertion.
+- Copy standalone assertions verbatim. Never import a value, date or qualifier from another sentence.
 - When a sentence contains multiple factual assertions, SPLIT THEM into separate atomic objects.
   For example, "Python 2.7 is the currently supported release. ChatGPT Plus costs $20 per month." MUST produce TWO separate claims:
   1) Version claim regarding Python 2.7 support status.
@@ -134,7 +136,15 @@ def extract_text_from_file_bytes(file_content: bytes, filename: str) -> str:
         try:
             import docx
             doc = docx.Document(io.BytesIO(file_content))
-            return "\n".join(p.text for p in doc.paragraphs if p.text.strip())
+            from docx.table import Table
+            from docx.text.paragraph import Paragraph
+            blocks = []
+            for block in doc.iter_inner_content():
+                if isinstance(block, Paragraph):
+                    blocks.append(block.text)
+                elif isinstance(block, Table):
+                    blocks.extend(" | ".join(cell.text for cell in row.cells) for row in block.rows)
+            return "\n".join(block for block in blocks if block.strip())
         except Exception:
             pass
 
@@ -144,37 +154,27 @@ def extract_text_from_file_bytes(file_content: bytes, filename: str) -> str:
                 xml_data = z.read("word/document.xml")
                 root = ET.fromstring(xml_data)
                 # Word text nodes have tag {http://schemas.openxmlformats.org/wordprocessingml/2006/main}t
-                texts = [node.text for node in root.iter() if node.text and node.text.strip()]
-                return "\n".join(texts)
+                ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+                return "\n".join("".join(n.text or "" for n in p.iter(ns + "t"))
+                                 for p in root.iter(ns + "p"))
         except Exception as e:
             logger.warning("DOCX extraction fallback failed: %s", e)
-            return file_content.decode("latin-1", errors="replace")
+            raise ValueError("The Word document could not be read. Export it again as DOCX or plain text.") from e
 
     elif ext == ".pdf":
         # Try pymupdf (fitz)
         try:
             import fitz
-            doc = fitz.open(stream=file_content, filetype="pdf")
-            pages_text = []
-            for page in doc:
-                t = page.get_text()
-                if t and t.strip():
-                    pages_text.append(t.strip())
-            return "\n\n".join(pages_text)
-        except Exception:
-            pass
-
-        # Fallback: extract ASCII and literal string tokens from PDF stream
-        try:
-            matches = re.findall(rb"\((.*?)\)\s*Tj", file_content)
-            if matches:
-                return "\n".join(m.decode("latin-1", errors="ignore") for m in matches)
-            # General string regex
-            strings = re.findall(rb"[\x20-\x7E]{4,}", file_content)
-            return "\n".join(s.decode("latin-1", errors="ignore") for s in strings if not s.startswith(b"/"))
+            with fitz.open(stream=file_content, filetype="pdf") as doc:
+                pages_text = []
+                for page in doc:
+                    content = page.get_text(sort=True)
+                    if not content.strip() and page.get_images():
+                        content = page.get_text(textpage=page.get_textpage_ocr(full=True))
+                    pages_text.append(content)
+                return "\n\n".join(pages_text)
         except Exception as e:
-            logger.warning("PDF stream extraction fallback failed: %s", e)
-            return file_content.decode("latin-1", errors="replace")
+            raise ValueError("Could not read the PDF. For scanned pages, install Tesseract OCR or upload a searchable copy.") from e
 
     # Default fallback
     try:
@@ -233,11 +233,21 @@ class FallbackHeuristicExtractor:
         re.IGNORECASE,
     )
 
+    EVENT_DATE = re.compile(
+        r"\b(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)"
+        r"\s+\d{1,2},?\s+\d{4}|\d{4}-\d{2}-\d{2})\b", re.IGNORECASE
+    )
+    EVENT_VERB = re.compile(r"\b(?:was|were|had|adopted|introduced|made|reached|landed|launched|began|ended)\b", re.IGNORECASE)
+
     def extract(self, text: str) -> List[Claim]:
+        from core.atomic_claims import classify_verifiability
+
         claims: List[Claim] = []
         sentences = split_compound_sentences(text)
 
         for sent in sentences:
+            if classify_verifiability(sent) != "factual":
+                continue
             # Check version
             v_match = self.VERSION_PATTERN.search(sent)
             if v_match:
@@ -352,6 +362,17 @@ class FallbackHeuristicExtractor:
                 )
                 continue
 
+            date = self.EVENT_DATE.search(sent)
+            if date and self.EVENT_VERB.search(sent) and not sent.rstrip().endswith("?"):
+                claims.append(Claim(
+                    id=f"c{len(claims) + 1}",
+                    text=sent.rstrip("."),
+                    normalized_text=normalize_claim_text(sent),
+                    type="dated_event",
+                    temporal_anchor=date.group(),
+                    extraction_method="heuristic",
+                ))
+
         return claims
 
 
@@ -406,7 +427,9 @@ class ClaimExtractor:
         if self._is_claim_free(text):
             return ExtractionResult(claims=[], status="no_claims_detected")
 
-        prompt = f"Analyze and extract all atomic factual claims from the following text:\n\n{text}"
+        sentences = split_compound_sentences(text)
+        numbered = "\n".join(f"[{idx}] {sentence}" for idx, sentence in enumerate(sentences, 1))
+        prompt = f"Analyze and extract all atomic factual claims from the following text:\n\n{numbered}"
 
         raw_response = None
         llm_error = None
@@ -499,6 +522,11 @@ class ClaimExtractor:
         seen_normalized: set[str] = set()
         dropped_count = 0
         total_items = len(data)
+        sentence_counts = {}
+        for item in data:
+            if isinstance(item, dict):
+                ref = str(item.get("source_sentence", ""))
+                sentence_counts[ref] = sentence_counts.get(ref, 0) + 1
 
         for item in data:
             if not isinstance(item, dict):
@@ -506,6 +534,19 @@ class ClaimExtractor:
                 continue
 
             claim_text = str(item.get("text", "")).strip()
+            source_index = None
+            ref = str(item.get("source_sentence", ""))
+            if ref.isascii() and ref.isdigit() and len(ref) < 8 and 1 <= int(ref) <= len(sentences):
+                source_index = int(ref)
+                source = sentences[source_index - 1]
+                if sentence_counts[ref] == 1 and not re.match(
+                    r"^(?:he|she|it|they|this|that|these|those|his|her|its|their)\b", source, re.I
+                ):
+                    claim_text = source
+                    for field in ("numerical_value", "temporal_anchor"):
+                        value = str(item.get(field) or "")
+                        if value and value.casefold() not in source.casefold():
+                            item[field] = None
             if not claim_text or len(claim_text) < 3:
                 dropped_count += 1
                 continue
@@ -589,6 +630,7 @@ class ClaimExtractor:
                     Claim(
                         id=enriched.id,
                         text=enriched.text,
+                        source_sentence=source_index,
                         normalized_text=normalize_claim_text(enriched.text),
                         type=enriched.type,
                         entities=enriched.entities,
@@ -647,6 +689,84 @@ class ClaimExtractor:
             is_complete=(dropped_count == 0),
         )
 
+    async def extract_document(self, text: str, **kwargs) -> ExtractionResult:
+        """Keep input order and give each bounded batch its own extraction budget."""
+        from core.atomic_claims import classify_verifiability
+
+        sentences = split_compound_sentences(text)
+        batches = []
+        batch = []
+        length = 0
+        for sentence in sentences:
+            if batch and (len(batch) >= 7 or length + len(sentence) > 2500):
+                batches.append(batch)
+                batch, length = [], 0
+            batch.append(sentence)
+            length += len(sentence)
+        if batch:
+            batches.append(batch)
+
+        claims = []
+        errors = []
+        methods = set()
+        offset = 0
+        for batch in batches:
+            result = await self.extract("\n".join(batch), **kwargs)
+            methods.add(result.extraction_method)
+            if result.error or not result.is_complete:
+                errors.append(result.error or "Incomplete extraction batch.")
+            recovered = result.claims
+            # When the provider supplies sentence references, audit any gaps.
+            # This also handles valid JSON that silently omitted a numbered factual assertion,
+            # while respecting intentional omission of opinions/hypotheticals/predictions.
+            if recovered and all(c.source_sentence for c in recovered):
+                covered = {c.source_sentence for c in recovered}
+                recovered = list(recovered)
+                for idx, sentence in enumerate(batch, 1):
+                    if idx in covered:
+                        continue
+                    vstatus = classify_verifiability(sentence)
+                    if vstatus != "factual":
+                        continue
+                    extra = self.fallback_extractor.extract(sentence)
+                    if not extra and sentence.endswith(".") and len(sentence.split()) >= 4:
+                        extra = [Claim(id="pending", text=sentence, type="other", verifiability_status=vstatus, extraction_method="heuristic")]
+                    for candidate in extra:
+                        candidate.source_sentence = idx
+                    if extra:
+                        recovered.extend(extra)
+                        methods.add("heuristic")
+                        errors.append("The extractor omitted source sentences. Original text recovered for checking.")
+                recovered.sort(key=lambda c: c.source_sentence)
+            if result.is_fallback or result.status == "failed":
+                # Retain standalone declarative factual sentences when the provider is unavailable.
+                # Non-factual opinions, predictions, and hypotheticals are excluded cleanly.
+                by_text = {c.text.rstrip("."): c for c in recovered}
+                recovered = []
+                for idx, sentence in enumerate(batch, 1):
+                    vstatus = classify_verifiability(sentence)
+                    if vstatus != "factual":
+                        continue
+                    candidate = by_text.get(sentence.rstrip("."))
+                    if candidate is None and sentence.endswith(".") and len(sentence.split()) >= 4:
+                        candidate = Claim(id="pending", text=sentence, type="other", verifiability_status=vstatus, extraction_method="heuristic")
+                    if candidate:
+                        candidate.source_sentence = idx
+                        recovered.append(candidate)
+            for claim in recovered:
+                claim.id = f"c{len(claims) + 1}"
+                if claim.source_sentence:
+                    claim.source_sentence += offset
+                claims.append(claim)
+            offset += len(batch)
+        return ExtractionResult(
+            claims=claims, total_extracted=len(claims), valid_claims=len(claims),
+            status=("partial" if claims else "failed") if errors else ("success" if claims else "no_claims_detected"),
+            error=" ".join(dict.fromkeys(errors)) or None, is_complete=not errors,
+            extraction_method=next(iter(methods)) if len(methods) == 1 else "hybrid",
+            is_fallback="heuristic" in methods,
+        )
+
     async def extract_from_file(self, file_content: bytes, filename: str) -> ExtractionResult:
         """
         Phase 7: Extract atomic factual claims from uploaded file bytes.
@@ -657,4 +777,4 @@ class ClaimExtractor:
         text = extract_text_from_file_bytes(file_content, filename)
         if not text or not text.strip():
             return ExtractionResult(claims=[], status="no_claims_detected")
-        return await self.extract(text)
+        return await self.extract_document(text)

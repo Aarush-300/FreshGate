@@ -122,6 +122,22 @@ def assess_source_authority(
             reasons=["Official standards, academic, or research repository"],
         )
 
+    if (
+        domain.startswith(("community.", "answers."))
+        or "/answers/questions/" in path_lower
+        or "/questions/" in path_lower
+    ):
+        return AuthorityAssessment(
+            canonical_url=can_url,
+            domain=domain,
+            source_type="forum_community",
+            authority_tier="community",
+            authority_score=0.40,
+            is_primary=False,
+            has_direct_authority=False,
+            reasons=["User-generated Q&A / community support thread"],
+        )
+
     entity_match = _entity_matches_domain(domain, entities)
     in_preferred = any(domain == p or domain.endswith(f".{p}") for p in preferred)
     is_docs_sub = domain.startswith(("docs.", "developer.", "developers.", "platform.", "help.", "support.", "status.")) or any(

@@ -32,7 +32,7 @@ MONTH_DAY_YEAR_RE = re.compile(r"\b(January|February|March|April|May|June|July|A
 MONTH_YEAR_RE = re.compile(r"\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\s+(\d{4})\b", re.IGNORECASE)
 YEAR_ONLY_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
 TRANSITION_TEXT_RE = re.compile(
-    r"(?i)\b(previously|formerly|used\s+to\s+(?:be|cost)|raised\s+(?:from|to)|increased\s+from|dropped\s+from|replaced\s+by|superseded\s+by|succeeded\s+by|deprecated\s+in\s+favor\s+of|retired\s+in|changed\s+from)\b"
+    r"(?i)\b(previously|formerly|used\s+to\s+(?:be|cost)|raised\s+(?:from|to)|increased\s+from|dropped\s+from|replaced\s+by|superseded\s+by|succeeded\s+by|deprecated\s+in\s+favor\s+of|retired\s+in|changed\s+from|step(?:ped|s|ping)\s+down|resigned|resigns|resignation|departed|departing|no\s+longer|end[\s-]of[\s-]life|reached\s+end\s+of\s+life|ex-[A-Za-z0-9]+|former\s+(?:ceo|chief\s+executive|president))\b"
 )
 
 

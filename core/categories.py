@@ -253,7 +253,7 @@ class CategoryRegistry:
             default_ttl_seconds=21600,  # 6 hours
             min_confidence=0.8,
             preferred_domains=["github.com", "pypi.org", "npmjs.com", "docs", "python.org"],
-            search_query_builder=lambda c: f"{c.text.rstrip('.')} latest stable release version supported branches",
+            search_query_builder=lambda c: f"{c.text.rstrip('.')} official release history",
             freshness_half_life_seconds=21600,
             degradation_curve="step",
             volatility_pattern=r"(will release|expected|announced|coming|planned|beta|rc|release candidate).*(version|release|update)"

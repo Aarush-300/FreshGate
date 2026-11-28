@@ -167,10 +167,11 @@ def find_relevant_passage(source_text: str, claim_text: str, claimed_value: Opti
     for sent in sentences:
         if _is_trivial_fragment(sent, min_chars=5, min_words=1 if len(sentences) == 1 else 2):
             continue
+        is_markup_junk = bool(re.search(r"(?:<td|<span|<tr|<a\s+[^>]*>|itemprop=|&lt;(?:td|span|a)\b)", sent))
         s_lower = sent.lower()
         sent_tokens = set(re.findall(r"[a-z0-9\.\$₹€£]+", s_lower))
         overlap = len(claim_tokens & sent_tokens)
-        score = overlap * 2 + (4 if val_lower and val_lower in s_lower else 0)
+        score = overlap * 2 + (4 if val_lower and val_lower in s_lower else 0) - (8 if is_markup_junk else 0)
         if score > best_score:
             best_score = score
             best_sent = sent
@@ -178,6 +179,38 @@ def find_relevant_passage(source_text: str, claim_text: str, claimed_value: Opti
     if best_sent and (best_score >= 1 or len(sentences) <= 3):
         return best_sent[:max_len]
     return sentences[0][:max_len] if sentences and not _is_trivial_fragment(sentences[0], min_chars=5, min_words=1 if len(sentences) == 1 else 2) else None
+
+
+def build_focused_evidence_excerpt(
+    source_text: str,
+    claim_text: str,
+    claimed_value: Optional[str] = None,
+    max_len: int = 750,
+) -> str:
+    """Return a contiguous verbatim multi-sentence window around the best matching passage.
+
+    Keeping the excerpt verbatim preserves byte-for-byte quotation validation while giving
+    the judge surrounding caveats, negations, and exceptions rather than a single cropped sentence.
+    """
+    clean_full = (source_text or "").strip()
+    if len(clean_full) <= max_len:
+        return clean_full
+    anchor = find_relevant_passage(clean_full, claim_text, claimed_value, max_len=max(120, max_len // 2))
+    if not anchor:
+        return clean_full[:max_len].strip()
+    pos = clean_full.find(anchor)
+    if pos == -1:
+        return clean_full[:max_len].strip()
+    lead = min(180, max_len // 4)
+    start = max(0, pos - lead)
+    end = min(len(clean_full), start + max_len)
+    if end == len(clean_full):
+        start = max(0, end - max_len)
+    if start > 0:
+        ws = clean_full.find(" ", start, pos)
+        if ws != -1:
+            start = ws + 1
+    return clean_full[start:end].strip()
 
 
 def validate_quotation(

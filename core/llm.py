@@ -19,7 +19,7 @@ class OpenAILLMClient(LLMClient):
         api_key: Optional[str] = None,
         base_url: Optional[str] = None,
         model: Optional[str] = None,
-        timeout: float = 20.0,
+        timeout: float = 95.0,
         request_type: str = "general",
         manager: Optional[LLMProviderManager] = None,
         allow_keyless: bool = False,

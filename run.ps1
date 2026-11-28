@@ -80,9 +80,15 @@ if (-not (Test-Path $DashboardDir)) {
     throw "Dashboard folder was not found: $DashboardDir"
 }
 
-if ((Invoke-PythonProbe -Code 'import uvicorn, pymongo, itsdangerous, cryptography, aiosmtplib') -ne 0) {
+if ((Invoke-PythonProbe -Code 'import uvicorn, pymongo, itsdangerous, cryptography, aiosmtplib, onnxruntime, tokenizers') -ne 0) {
     Write-Host 'Installing Python requirements...'
     Invoke-Checked -File $VenvPython -Arguments @('-m', 'pip', 'install', '-r', $Requirements)
+}
+
+try {
+    Invoke-Checked -File $VenvPython -Arguments @((Join-Path $ProjectRoot 'scripts/install_evidence_model.py'))
+} catch {
+    Write-Warning "Local evidence model installation failed. Starting with the configured AI provider and built-in rules."
 }
 
 $Npm = Get-Command npm -ErrorAction SilentlyContinue

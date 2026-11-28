@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 ENGINE_VERSION = "freshgate-2.0.0"
-RULE_VERSION = "rules-2.0.1"
+RULE_VERSION = "rules-2.0.3"
 
 CanonicalVerdict = Literal[
     "SUPPORTED",

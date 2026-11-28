@@ -19,6 +19,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application source code (excluding secrets via .dockerignore)
 COPY core/ ./core/
+COPY scripts/install_evidence_model.py ./scripts/install_evidence_model.py
+RUN python scripts/install_evidence_model.py
 COPY freshgate/ ./freshgate/
 COPY server/ ./server/
 COPY --from=dashboard-build /dashboard/dist/ ./dashboard/dist/

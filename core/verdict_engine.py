@@ -133,7 +133,11 @@ def settle_verdict_deterministic(
             rule_id="R1_NO_ADMISSIBLE_EVIDENCE",
             applied_rules=applied_rules,
             evidence_sufficiency=sufficiency,
-            explanation="Insufficient valid, quote-verified evidence to establish a definitive factual verdict.",
+            explanation=(
+                f"Retrieved {len(evidence_items)} evidence items. None supplied an eligible passage supporting "
+                f"or contradicting the complete claim. Rejected items: {rejected_count}."
+                if evidence_items else "The search returned no eligible source passages for this claim."
+            ),
         )
     applied_rules.append(
         AppliedRuleRecord(rule_id="R1_NO_ADMISSIBLE_EVIDENCE", rule_name="Admissible evidence gate", matched=False, reason=f"{len(admissible)} admissible items")

@@ -4,6 +4,7 @@
 .impeccable
 .github
 .venv
+.freshgate-models
 venv
 __pycache__
 *.py[cod]

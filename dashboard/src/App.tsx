@@ -911,7 +911,11 @@ function VerifyView({ user, policies, onMonitor }: { user?: User | null; policie
       }
       setResult(data);
       setSelectedClaimId(data.claims[0]?.id ?? null);
-      setMessage(data.summary.message ?? "Verification finished.");
+      if (["extraction_failed", "verification_failed"].includes(data.summary.status)) {
+        setError(data.summary.message ?? "Verification failed. Please retry.");
+      } else {
+        setMessage(data.summary.message ?? "Verification finished.");
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Verification did not complete. Check your connection and try again.");
     } finally {
@@ -1102,7 +1106,7 @@ function VerificationEvidence({ result, selectedClaim, onSelect, onMonitor }: {
       </div>
       {result.error && <InlineNotice>{result.error}</InlineNotice>}
       {!result.claims.length ? (
-        <EmptyState title="No changing claims found" detail={summary.message ?? "This response did not contain volatile factual claims."} />
+        <EmptyState title={summary.status === "extraction_failed" ? "Claim extraction failed" : "No changing claims found"} detail={summary.message ?? "This response did not contain volatile factual claims."} />
       ) : (
         <div className="evidence-results">
           <div className="claims-table">

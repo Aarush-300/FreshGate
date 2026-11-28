@@ -112,7 +112,7 @@ class FreshGateConfig:
 
     # Granular Timeouts (seconds)
     upstream_timeout: float = 60.0
-    extraction_timeout: float = 4.0
+    extraction_timeout: float = 15.0
     search_timeout: float = 5.0
     judging_timeout: float = 5.0
     freshgate_timeout: float = 8.0
@@ -286,7 +286,7 @@ def load_config(override_env: Optional[Dict[str, str]] = None) -> FreshGateConfi
         is_tavily_configured=is_tavily_ok,
         bifrost_upstream_url=upstream_url,
         upstream_timeout=_float_env("FRESHGATE_UPSTREAM_TIMEOUT", 60.0),
-        extraction_timeout=_float_env("FRESHGATE_EXTRACTION_TIMEOUT", 4.0),
+        extraction_timeout=_float_env("FRESHGATE_EXTRACTION_TIMEOUT", 15.0),
         search_timeout=_float_env("FRESHGATE_SEARCH_TIMEOUT", 5.0),
         judging_timeout=_float_env("FRESHGATE_JUDGING_TIMEOUT", 5.0),
         freshgate_timeout=_float_env("FRESHGATE_TIMEOUT", 8.0),
