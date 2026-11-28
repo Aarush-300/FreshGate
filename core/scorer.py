@@ -34,6 +34,7 @@ import time
 from datetime import datetime, timezone
 from typing import List, Optional, Dict, Any
 from core.models import Claim, Source
+from core.scoring_v2 import compute_freshness_dimensions_v2, compute_true_agreement_factor, compute_volatility_aware_recency
 from core.config import get_config
 
 VERDICT_QUALITY_WEIGHTS = {
@@ -133,11 +134,64 @@ def compute_agreement_factor(agreeing_sources_count: int) -> float:
 
 
 def compute_score_dimensions(claim: Claim) -> Dict[str, Any]:
-    """Calculate all five distinct dimensions and return composite score."""
+    """Calculate separated freshness dimensions without conflating source count with agreement."""
+    if getattr(claim, "evidence_items", None):
+        canon = getattr(claim, "canonical_verdict", None) or (
+            "SUPPORTED" if claim.verdict == "confirmed" else (
+                "CONFLICTING" if claim.verdict == "partially_supported" else (
+                    "CONTRADICTED" if claim.verdict == "contradicted" else "UNVERIFIABLE"
+                )
+            )
+        )
+        v2 = compute_freshness_dimensions_v2(
+            canonical_verdict=canon,  # type: ignore[arg-type]
+            volatility_class=getattr(claim, "volatility_class", None) or "moderately_volatile",
+            evidence_items=getattr(claim, "evidence_items", None) or [],
+        )
+        comps = v2["components"]
+        temporal_decay = compute_temporal_decay(claim)
+        predicted_flip = float((getattr(claim, "freshness_risk", None) or {}).get("risk_score", calculate_flip_probability(claim)))
+        rec_interval = int(getattr(claim, "recommended_check_interval", None) or calculate_recommended_interval(claim, predicted_flip))
+        return {
+            "final_score": v2["freshness_score"],
+            "composite_score": v2["freshness_score"],
+            "score": v2["freshness_score"],
+            "freshness_score": v2["freshness_score"],
+            "evidence_quality": v2["evidence_quality"],
+            "verification_confidence": round(v2["verification_confidence"], 4),
+            "verification_confidence_label": v2["verification_confidence_label"],
+            "verdict_quality": comps["truth_alignment"],
+            "factual_truth": comps["truth_alignment"],
+            "truth": comps["truth_alignment"],
+            "recency": comps["temporal_recency"],
+            "evidence_recency": comps["temporal_recency"],
+            "authority": comps["source_authority"],
+            "source_authority": comps["source_authority"],
+            "agreement": comps["independent_agreement"],
+            "evidence_agreement": comps["independent_agreement"],
+            "confidence": v2["verification_confidence"],
+            "temporal_decay": round(temporal_decay, 2),
+            "predicted_flip_probability": round(predicted_flip, 3),
+            "recommended_check_interval": rec_interval,
+            "components": comps,
+            "rationale": v2["rationale"],
+        }
+
     truth = compute_verdict_weight(claim.verdict)
-    recency = compute_recency_factor(claim.sources)
+    vclass = getattr(claim, "volatility_class", None)
+    if vclass == "static":
+        recency = 1.0
+    else:
+        recency = compute_recency_factor(claim.sources)
     authority = compute_source_authority_factor(claim.sources)
-    agreement = compute_agreement_factor(len(claim.sources))
+    # Directional URL-deduplicated agreement rather than naive raw len(claim.sources)
+    distinct_urls = {((s.url or s.domain or "").strip().lower().rstrip("/")) for s in claim.sources if (s.url or s.domain)}
+    sup_cnt = len(getattr(claim, "supporting_sources", []) or [])
+    con_cnt = len(getattr(claim, "contradicting_sources", []) or [])
+    if sup_cnt or con_cnt:
+        agreement = round(max(0.2, min(1.0, (sup_cnt / max(1, sup_cnt + con_cnt)) if claim.verdict == "confirmed" else (con_cnt / max(1, sup_cnt + con_cnt)))), 4)
+    else:
+        agreement = compute_agreement_factor(len(distinct_urls) or len(claim.sources))
     confidence = max(0.1, min(1.0, float(claim.confidence if claim.confidence is not None else 0.8)))
 
     # Composite formula

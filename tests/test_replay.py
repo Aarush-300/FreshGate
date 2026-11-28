@@ -122,6 +122,9 @@ async def test_history_api_replay_comparison_timeline_and_read_only_behavior(rep
     count_before = replay_store.count_snapshots(fingerprint)
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", cookies=auth_cookie) as client:
+        index = await client.get("/api/history/claims")
+        assert index.json() == [{"claim_fingerprint": fingerprint, "claim_text": first["claim_text"]}]
+
         history = await client.get(f"/api/history/claims/{fingerprint}?limit=1&offset=0")
         assert history.status_code == 200
         assert history.json()["total"] == 2

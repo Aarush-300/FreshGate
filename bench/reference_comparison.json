@@ -1,0 +1,60 @@
+{
+  "reference_repo_present": true,
+  "compatible_cases_tested": 5,
+  "freshgate_v2_passed": 5,
+  "freshgate_v2_details": [
+    {
+      "id": "CMP-01",
+      "passed": true,
+      "status": "normalized_match"
+    },
+    {
+      "id": "CMP-02",
+      "passed": true,
+      "status": "rejected_fabricated"
+    },
+    {
+      "id": "CMP-03",
+      "passed": true,
+      "status": "rejected_fabricated"
+    },
+    {
+      "id": "CMP-04",
+      "passed": true,
+      "status": "scope_mismatch"
+    },
+    {
+      "id": "CMP-05",
+      "passed": true,
+      "status": "scope_mismatch"
+    }
+  ],
+  "reference_details": [
+    {
+      "id": "CMP-04",
+      "passed": true,
+      "ref_parsed": [
+        "{'type': 'money', 'amount': 20.0, 'currency': 'USD', 'currency_ambiguous': True, 'period': 'month', 'per_unit': None, 'precision': 0}",
+        "{'type': 'money', 'amount': 20.0, 'currency': 'USD', 'currency_ambiguous': True, 'period': 'year', 'per_unit': None, 'precision': 0}"
+      ]
+    },
+    {
+      "id": "CMP-05",
+      "passed": true,
+      "ref_parsed": [
+        "{'type': 'money', 'amount': 20.0, 'currency': 'USD', 'currency_ambiguous': False, 'period': 'month', 'per_unit': None, 'precision': 0}",
+        "{'type': 'money', 'amount': 20.0, 'currency': 'EUR', 'currency_ambiguous': False, 'period': 'month', 'per_unit': None, 'precision': 0}"
+      ]
+    }
+  ],
+  "differentiators_only_in_freshgate_v2": [
+    "Temporal Truth Graph across entity/attribute states and transitions",
+    "Claim Dependency Graph + Watchtower cascading review flagging",
+    "Adaptive 6-Pass Tavily Search + Counter-Evidence Retrieval",
+    "Press-release syndication / wire independence grouping",
+    "Automatic Evidence-Backed Answer Repair with re-verification",
+    "Predictive Freshness Risk scheduling heuristic",
+    "SHA-256 Evidence-Backed Answer Certificates",
+    "Bifrost Go Plugin + OpenAI Proxy + Policy Studio 2.0 + CLI + SDK + Dashboard"
+  ]
+}

@@ -282,11 +282,31 @@ class WatchtowerService:
                 })
             metadata["last_evidence"] = new_evidence
             metadata["last_policy_evaluation"] = result.policy_evaluation
+            metadata["last_canonical_verdict"] = getattr(target, "canonical_verdict", None)
+            v2_interval = int(row["monitoring_interval"])
+            try:
+                from core.watchtower_v2 import record_watchtower_check_v2
+                v2_check = await asyncio.to_thread(
+                    record_watchtower_check_v2,
+                    feature_store=self.store,
+                    monitored_claim=row,
+                    verified_claim=target,
+                    api_error=None,
+                )
+                metadata["last_revision_ids"] = v2_check.get("source_revision_ids", [])
+                metadata["last_transition_kind"] = v2_check.get("transition_kind")
+                metadata["last_freshness_risk"] = v2_check.get("risk")
+                if v2_check.get("dependent_claims_flagged"):
+                    metadata["last_dependent_claims_flagged"] = v2_check["dependent_claims_flagged"]
+                if v2_check.get("recommended_interval_seconds"):
+                    v2_interval = max(300, min(int(row["monitoring_interval"]), int(v2_check["recommended_interval_seconds"])))
+            except Exception:
+                logger.debug("Watchtower v2 telemetry persistence skipped", exc_info=True)
             await asyncio.to_thread(
                 self.store.finish_monitored_claim,
                 row["id"], token, checked_at=checked_at,
                 successful_at=checked_at,
-                next_check_at=checked_at + int(row["monitoring_interval"]),
+                next_check_at=checked_at + v2_interval,
                 verdict=current_verdict, score=target.score, metadata=metadata, retry_count=0,
             )
             latency_ms = int((time.perf_counter() - started) * 1000)
@@ -310,6 +330,17 @@ class WatchtowerService:
             return {"claim_id": row["id"], "status": "retrying", "error": str(exc), "retry_count": exc.retry_count}
         except Exception as exc:
             msg = str(exc)
+            try:
+                from core.watchtower_v2 import record_watchtower_check_v2
+                await asyncio.to_thread(
+                    record_watchtower_check_v2,
+                    feature_store=self.store,
+                    monitored_claim=row,
+                    verified_claim=None,
+                    api_error=msg,
+                )
+            except Exception:
+                pass
             if msg.startswith("Add your AI provider"):
                 delay = int(row["monitoring_interval"])
             else:

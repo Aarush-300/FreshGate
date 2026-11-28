@@ -98,14 +98,29 @@ class SQLiteClaimCache(ClaimCacheBase):
         self._lock = threading.Lock()
         self._hits = 0
         self._misses = 0
+        self._hot: Dict[str, tuple[float, Claim]] = {}
+        self._hot_sig: Optional[tuple[int, int, int, int]] = None
         self._init_db()
+
+    def _file_sig(self) -> tuple[int, int, int, int]:
+        try:
+            st1 = os.stat(self.db_path)
+            m1, s1 = st1.st_mtime_ns, st1.st_size
+        except OSError:
+            m1, s1 = 0, 0
+        try:
+            st2 = os.stat(self.db_path + "-wal")
+            m2, s2 = st2.st_mtime_ns, st2.st_size
+        except OSError:
+            m2, s2 = 0, 0
+        return (m1, s1, m2, s2)
 
     def _get_connection(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
         conn.row_factory = sqlite3.Row
-        # Enable Write-Ahead Logging (WAL) and busy timeout for high concurrency
-        conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA busy_timeout=5000;")
+        conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute("PRAGMA temp_store=MEMORY;")
         return conn
 
     @contextmanager
@@ -119,6 +134,7 @@ class SQLiteClaimCache(ClaimCacheBase):
 
     def _init_db(self):
         with self._lock, self._connection() as conn:
+            conn.execute("PRAGMA journal_mode=WAL;")
             cursor = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='claim_cache'")
             table_exists = bool(cursor.fetchone())
 
@@ -181,41 +197,65 @@ class SQLiteClaimCache(ClaimCacheBase):
         key = build_structured_cache_key(claim_text, category, jurisdiction, entity, policy_scope)
         now = time.time()
 
-        with self._lock, self._connection() as conn:
-            cursor = conn.execute(
-                "SELECT * FROM claim_cache WHERE cache_key = ? AND expires_at > ?",
-                (key, now),
-            )
-            row = cursor.fetchone()
-            if not row:
-                self._misses += 1
-                return None
+        with self._lock:
+            sig = self._file_sig()
+            if self._hot_sig is not None and sig == self._hot_sig:
+                hot_entry = self._hot.get(key)
+                if hot_entry is not None:
+                    exp_at, cached_claim = hot_entry
+                    if exp_at > now:
+                        self._hits += 1
+                        cloned = cached_claim.model_copy(deep=True)
+                        cloned.id = key.split(":")[-1]
+                        cloned.cached = True
+                        return cloned
+                    self._hot.pop(key, None)
+            elif self._hot_sig is not None and sig != self._hot_sig:
+                self._hot.clear()
 
-            self._hits += 1
-            sources_raw = json.loads(row["sources_json"] or "[]")
-            sources = [Source(**s) for s in sources_raw]
+            with self._connection() as conn:
+                cursor = conn.execute(
+                    "SELECT * FROM claim_cache WHERE cache_key = ? AND expires_at > ?",
+                    (key, now),
+                )
+                row = cursor.fetchone()
+                if not row:
+                    self._misses += 1
+                    return None
 
-            if row["claim_json"]:
-                try:
-                    cached_claim = Claim.model_validate_json(row["claim_json"])
-                    cached_claim.id = key.split(":")[-1]
-                    cached_claim.cached = True
-                    return cached_claim
-                except (ValueError, TypeError):
-                    logger.warning("Ignoring malformed cached claim payload for key %s", key)
+                self._hits += 1
+                sources_raw = json.loads(row["sources_json"] or "[]")
+                sources = [Source(**s) for s in sources_raw]
 
-            return Claim(
-                id=key.split(":")[-1],
-                text=row["claim_text"],
-                type=row["category"],
-                verdict=row["verdict"],
-                score=row["score"],
-                confidence=row["confidence"] or 0.8,
-                explanation=row["explanation"],
-                sources=sources,
-                cached=True,
-                correction=row["correction"],
-            )
+                if row["claim_json"]:
+                    try:
+                        cached_claim = Claim.model_validate_json(row["claim_json"])
+                        cached_claim.id = key.split(":")[-1]
+                        cached_claim.cached = True
+                    except (ValueError, TypeError):
+                        logger.warning("Ignoring malformed cached claim payload for key %s", key)
+                        cached_claim = None
+                else:
+                    cached_claim = None
+
+                if cached_claim is None:
+                    cached_claim = Claim(
+                        id=key.split(":")[-1],
+                        text=row["claim_text"],
+                        type=row["category"],
+                        verdict=row["verdict"],
+                        score=row["score"],
+                        confidence=row["confidence"] or 0.8,
+                        explanation=row["explanation"],
+                        sources=sources,
+                        cached=True,
+                        correction=row["correction"],
+                    )
+                cached_exp = float(row["expires_at"])
+                cached_copy = cached_claim.model_copy(deep=True)
+            self._hot[key] = (cached_exp, cached_copy)
+            self._hot_sig = self._file_sig()
+            return cached_claim
 
     def set(
         self,
@@ -240,32 +280,35 @@ class SQLiteClaimCache(ClaimCacheBase):
         expires_at = now + ttl_seconds
         sources_json = json.dumps([s.model_dump() for s in claim.sources])
 
-        with self._lock, self._connection() as conn:
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO claim_cache 
-                (cache_key, category, jurisdiction, entity, claim_text, verdict, score, confidence,
-                 explanation, correction, sources_json, claim_json, created_at, expires_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    key,
-                    claim.type,
-                    jurisdiction.lower(),
-                    target_entity.lower(),
-                    claim.text,
-                    claim.verdict,
-                    claim.score,
-                    claim.confidence,
-                    claim.explanation,
-                    claim.correction,
-                    sources_json,
-                    claim.model_dump_json(),
-                    now,
-                    expires_at,
-                ),
-            )
-            conn.commit()
+        with self._lock:
+            with self._connection() as conn:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO claim_cache 
+                    (cache_key, category, jurisdiction, entity, claim_text, verdict, score, confidence,
+                     explanation, correction, sources_json, claim_json, created_at, expires_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        key,
+                        claim.type,
+                        jurisdiction.lower(),
+                        target_entity.lower(),
+                        claim.text,
+                        claim.verdict,
+                        claim.score,
+                        claim.confidence,
+                        claim.explanation,
+                        claim.correction,
+                        sources_json,
+                        claim.model_dump_json(),
+                        now,
+                        expires_at,
+                    ),
+                )
+                conn.commit()
+            self._hot[key] = (expires_at, claim.model_copy(deep=True))
+            self._hot_sig = self._file_sig()
 
     def invalidate(self, category: Optional[str] = None, jurisdiction: Optional[str] = None):
         with self._lock, self._connection() as conn:
@@ -281,6 +324,8 @@ class SQLiteClaimCache(ClaimCacheBase):
             else:
                 conn.execute("DELETE FROM claim_cache")
             conn.commit()
+            self._hot.clear()
+            self._hot_sig = None
 
     def get_stats(self) -> Dict[str, Any]:
         total_ops = self._hits + self._misses
@@ -302,6 +347,8 @@ class SQLiteClaimCache(ClaimCacheBase):
         with self._lock, self._connection() as conn:
             conn.execute("DELETE FROM claim_cache")
             conn.commit()
+            self._hot.clear()
+            self._hot_sig = None
 
     def cleanup_expired(self) -> int:
         """Prune expired entries and return number of deleted records."""
@@ -310,6 +357,8 @@ class SQLiteClaimCache(ClaimCacheBase):
             cursor = conn.execute("DELETE FROM claim_cache WHERE expires_at <= ?", (now,))
             deleted = cursor.rowcount
             conn.commit()
+            self._hot.clear()
+            self._hot_sig = None
             return deleted
 
 

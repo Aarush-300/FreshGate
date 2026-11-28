@@ -325,6 +325,19 @@ class MongoFeatureStore:
         )
         return self._clean(doc)
 
+    def list_history_claims(self) -> list[dict[str, Any]]:
+        return list(self.db.verification_snapshots.aggregate([
+            {"$match": self._scope()},
+            {"$sort": {"checked_at": -1, "id": -1}},
+            {"$group": {
+                "_id": "$claim_fingerprint",
+                "claim_text": {"$first": "$claim_text"},
+                "checked_at": {"$first": "$checked_at"},
+            }},
+            {"$sort": {"checked_at": -1, "_id": 1}},
+            {"$project": {"_id": 0, "claim_fingerprint": "$_id", "claim_text": 1}},
+        ]))
+
     def list_snapshots(
         self, fingerprint: str, limit: int = 100, offset: int = 0, newest_first: bool = True
     ) -> list[dict[str, Any]]:

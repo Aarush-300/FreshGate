@@ -25,6 +25,12 @@ def _validate_fingerprint(fingerprint: str) -> None:
         raise HTTPException(status_code=422, detail="Claim fingerprint must be a 64-character SHA-256 value")
 
 
+@history_router.get("/claims")
+async def history_claims(req: Request):
+    _, store = _scoped(req)
+    return await asyncio.to_thread(store.list_history_claims)
+
+
 @history_router.get("/claims/{fingerprint}")
 async def history_for_claim(
     fingerprint: str,

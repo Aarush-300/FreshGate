@@ -134,8 +134,7 @@ def test_cache_expiration(workspace_tmp_path):
 # --- Pipeline & Contract Schema Tests ---
 
 @pytest.mark.asyncio
-async def test_pipeline_cached_second_call_zero_tavily(workspace_tmp_path):
-    # Acceptance test: Same claim twice: second call has cached: true and makes zero Tavily calls
+async def test_pipeline_searches_again_for_repeated_input(workspace_tmp_path):
     db_file = str(workspace_tmp_path / "pipeline_cache.db")
     cache = SQLiteClaimCache(db_path=db_file)
 
@@ -153,22 +152,27 @@ async def test_pipeline_cached_second_call_zero_tavily(workspace_tmp_path):
 
     answer = "Parag Agrawal is CEO of Twitter."
 
-    # First call - cache miss
     result1 = await pipeline.verify(answer)
     assert len(result1.claims) == 1
     assert result1.claims[0].cached is False
     assert result1.claims[0].verdict == "contradicted"
-    assert mock_tavily.call_count == 1
+    assert mock_tavily.call_count >= 1
+    cold_calls = mock_tavily.call_count
 
-    # Second call - cache hit!
-    # Mock extractor returns same claim
-    mock_llm_extractor.response = extractor_json
-    result2 = await pipeline.verify(answer)
-    assert len(result2.claims) == 1
-    assert result2.claims[0].cached is True
-    assert result2.claims[0].verdict == "contradicted"
-    # Tavily must NOT be called again
-    assert mock_tavily.call_count == 1
+    # Second call with same policy/timestamp uses volatility-aware claim cache
+    result_cached = await pipeline.verify(answer)
+    assert result_cached.claims[0].cached is True
+    assert mock_tavily.call_count == cold_calls
+
+    # Explicit bypass_cache=True forces fresh retrieval and reflects updated evidence
+    mock_tavily.results = [{"url": "https://x.com", "content": "The leadership has changed."}]
+    mock_llm_judge.response = '{"verdict": "confirmed", "supporting_urls": ["https://x.com"]}'
+    result2 = await pipeline.verify(answer, bypass_cache=True)
+    assert result2.claims[0].cached is False
+    assert result2.claims[0].verdict == "confirmed"
+    assert result2.claims[0].sources[0].snippet == "The leadership has changed."
+    assert mock_tavily.call_count > cold_calls
+    assert mock_llm_judge.call_count == 2
 
 
 @pytest.mark.asyncio

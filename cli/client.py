@@ -115,7 +115,15 @@ class FreshGateClient:
     def health(self) -> dict[str, Any]:
         return self._request("GET", "/health/ready")
 
-    def verify(self, answer: str, *, policy_id: Optional[str] = None) -> dict[str, Any]:
+    def verify(
+        self,
+        answer: str,
+        *,
+        policy_id: Optional[str] = None,
+        generated_at: Optional[str] = None,
+        mode: Optional[str] = None,
+        repair_mode: Optional[str] = None,
+    ) -> dict[str, Any]:
         if not isinstance(answer, str) or not answer.strip():
             raise CLIError("Answer text must not be empty")
         if len(answer) > 50_000:
@@ -123,4 +131,22 @@ class FreshGateClient:
         body: dict[str, Any] = {"answer": answer}
         if policy_id:
             body["policy_id"] = policy_id
+        if generated_at:
+            body["generated_at"] = generated_at
+        if mode:
+            body["mode"] = mode
+        if repair_mode:
+            body["repair_mode"] = repair_mode
         return self._request("POST", "/verify", body=body)
+
+    def get_certificate(self, verification_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/api/v2/certificates/{verification_id}")
+
+    def verify_certificate(self, certificate: dict[str, Any], *, answer_text: Optional[str] = None) -> dict[str, Any]:
+        return self._request("POST", "/api/v2/certificates/verify", body={"certificate": certificate, "answer_text": answer_text})
+
+    def replay_historical(self, identifier: str) -> dict[str, Any]:
+        return self._request("GET", f"/api/v2/replay/{identifier}/historical")
+
+    def get_intelligence(self) -> dict[str, Any]:
+        return self._request("GET", "/api/v2/intelligence")

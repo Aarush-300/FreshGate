@@ -68,6 +68,7 @@ from server.routes.watchtower import router as watchtower_router, watchtower_ser
 from server.routes.replay import history_router, replay_router
 from server.routes.providers import router as providers_router, SUPPORTED_PROVIDER_IDS
 from server.routes.export import router as export_router
+from server.routes.v2_intelligence import router as v2_router
 from core.logging_config import CorrelationIdMiddleware, get_correlation_id
 from core.audit import audit_store
 from core.circuit_breaker import circuit_breaker
@@ -197,6 +198,7 @@ app.include_router(replay_router)
 app.include_router(providers_router)
 app.include_router(profile_router)
 app.include_router(export_router)
+app.include_router(v2_router)
 
 EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 class AuthBody(BaseModel):
@@ -381,6 +383,10 @@ class VerifyRequest(BaseModel):
     provider: Optional[str] = Field(default=None, max_length=80)
     base_url: Optional[str] = Field(default=None, max_length=500)
     model: Optional[str] = Field(default=None, max_length=120)
+    generated_at: Optional[str] = Field(default=None, max_length=64)
+    mode: Optional[str] = Field(default="standard", max_length=32)
+    repair_mode: Optional[str] = Field(default=None, max_length=40)
+    latency_budget_ms: Optional[int] = Field(default=None, ge=100, le=300000)
 
 
 def build_request_pipeline(
@@ -708,6 +714,10 @@ async def verify_answer(
             single_flight_scope=getattr(request.state, "correlation_id", None),
             policy=policy,
             owner_id=(user["_id"] if user else None),
+            generated_at=req.generated_at,
+            mode=req.mode,
+            repair_mode=req.repair_mode,
+            latency_budget_ms=req.latency_budget_ms,
         )
         latency_ms = int((time.perf_counter() - t0) * 1000)
         await write_audit(
@@ -756,6 +766,9 @@ async def verify_upload(
     provider = None
     base_url = None
     model = None
+    generated_at = None
+    mode = None
+    repair_mode = None
 
     if "multipart/form-data" in content_type:
         body = await request.body()
@@ -781,6 +794,12 @@ async def verify_upload(
                     base_url = str(part.get_content()).strip() or None
                 elif name == "model":
                     model = str(part.get_content()).strip() or None
+                elif name == "generated_at":
+                    generated_at = str(part.get_content()).strip() or None
+                elif name == "mode":
+                    mode = str(part.get_content()).strip() or None
+                elif name == "repair_mode":
+                    repair_mode = str(part.get_content()).strip() or None
     elif "application/json" in content_type:
         data = await request.json()
         answer_text = data.get("answer", "")
@@ -796,6 +815,9 @@ async def verify_upload(
         provider = data.get("provider")
         base_url = data.get("base_url")
         model = data.get("model")
+        generated_at = data.get("generated_at")
+        mode = data.get("mode")
+        repair_mode = data.get("repair_mode")
     else:
         body = await request.body()
         answer_text = body.decode("utf-8", errors="replace")
@@ -830,6 +852,9 @@ async def verify_upload(
         provider=provider,
         base_url=base_url,
         model=model,
+        generated_at=generated_at,
+        mode=mode or "standard",
+        repair_mode=repair_mode or "detection_only",
     )
 
     user = optional_current_user(request)
@@ -893,6 +918,9 @@ async def verify_upload(
             single_flight_scope=getattr(request.state, "correlation_id", None),
             policy=policy,
             owner_id=(user["_id"] if user else None),
+            generated_at=verify_req.generated_at,
+            mode=verify_req.mode,
+            repair_mode=verify_req.repair_mode,
         )
         latency_ms = int((time.perf_counter() - t0) * 1000)
         await write_audit(
@@ -1033,7 +1061,11 @@ async def proxy_chat_completions(request: Request, background_tasks: BackgroundT
             event_generator(),
             status_code=stream_resp.status_code,
             media_type=stream_resp.headers.get("content-type", "text/event-stream"),
-            headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-FreshGate-Stream-Verification": "deferred-incomplete-stream",
+            },
         )
 
     # 1. Forward request to Bifrost upstream
@@ -1145,6 +1177,18 @@ async def proxy_chat_completions(request: Request, background_tasks: BackgroundT
         "X-FreshGate-Latency-Ms": str(latency_ms),
         "X-FreshGate-Status": str(verification.summary.status or "verified"),
     }
+    if getattr(verification, "verification_id", None):
+        headers_to_add["X-FreshGate-Verification-ID"] = str(verification.verification_id)
+    if getattr(verification, "certificate", None) and isinstance(verification.certificate, dict):
+        headers_to_add["X-FreshGate-Certificate-Hash"] = str(verification.certificate.get("certificate_content_hash") or "")
+
+    # Optional proxy automatic stale-answer repair when explicitly enabled
+    proxy_repair_mode = (request.headers.get("X-FreshGate-Repair-Mode") or "").strip().lower()
+    if proxy_repair_mode == "auto_repair" or (getattr(verification, "corrected_answer", None) and getattr(verification, "repair_mode", None) == "auto_repair"):
+        repaired_text = getattr(verification, "corrected_answer", None)
+        if repaired_text and choices and isinstance(choices[0], dict) and isinstance(choices[0].get("message"), dict):
+            choices[0]["message"]["content"] = repaired_text
+            headers_to_add["X-FreshGate-Repaired"] = "true"
     # Record Prometheus latency and audit history
     duration_sec = time.perf_counter() - t0
     metrics.observe_latency(duration_sec)
@@ -1209,7 +1253,15 @@ async def get_stream_verification(completion_id: str):
 async def plugin_verify(req: VerifyRequest, request: Request):
     """Dedicated verification endpoint for the native Go plugin."""
     t0 = time.perf_counter()
-    result = await pipeline.verify(req.answer)
+    policy = _load_policy(req, None) if req.policy_id else None
+    result = await pipeline.verify(
+        req.answer,
+        policy=policy,
+        generated_at=req.generated_at,
+        mode=req.mode,
+        repair_mode=req.repair_mode,
+        latency_budget_ms=req.latency_budget_ms,
+    )
     duration_ms = int((time.perf_counter() - t0) * 1000)
     await write_audit(
         result,

@@ -65,6 +65,38 @@ class Claim(BaseModel):
     predicted_flip_probability: Optional[float] = None
     recommended_check_interval: Optional[int] = None  # seconds
 
+    # FreshGate 2.0 structured claim & verification extensions (all additive)
+    canonical_verdict: Optional[str] = None
+    reason_code: Optional[str] = None
+    rule_id: Optional[str] = None
+    volatility_class: Optional[str] = None
+    entity: Optional[str] = None
+    attribute: Optional[str] = None
+    claimed_value: Optional[Any] = None
+    unit: Optional[str] = None
+    location: Optional[str] = None
+    jurisdiction: Optional[str] = None
+    product_version: Optional[str] = None
+    explicit_temporal_refs: List[str] = Field(default_factory=list)
+    answer_generated_at: Optional[str] = None
+    dependencies: List[str] = Field(default_factory=list)
+    requires_review: bool = False
+    review_reason: Optional[str] = None
+    verification_priority: int = 50
+    verification_mode: Optional[str] = None
+    evidence_items: List[Dict[str, Any]] = Field(default_factory=list)
+    validated_quotations: List[Dict[str, Any]] = Field(default_factory=list)
+    temporal_state: Optional[Dict[str, Any]] = None
+    temporal_events: List[Dict[str, Any]] = Field(default_factory=list)
+    decision_trace: Optional[Dict[str, Any]] = None
+    repair: Optional[Dict[str, Any]] = None
+    evidence_quality: Optional[float] = None
+    verification_confidence_label: str = "uncalibrated_heuristic"
+    freshness_risk: Optional[Dict[str, Any]] = None
+    freshness_breakdown: Optional[Dict[str, Any]] = None
+    search_executions: List[Dict[str, Any]] = Field(default_factory=list)
+    verifiability_status: Optional[str] = "factual"
+
 
 
 class ExtractionResult(BaseModel):
@@ -105,6 +137,13 @@ class Summary(BaseModel):
     extraction_method: Optional[str] = None
     verification_method: Optional[str] = None
     provider_health: Optional[Dict[str, Any]] = None
+    verdict_counts: Dict[str, int] = Field(default_factory=dict)
+    canonical_verdict_counts: Dict[str, int] = Field(default_factory=dict)
+    repaired_claims: int = 0
+    verification_mode: Optional[str] = None
+    engine_version: Optional[str] = "freshgate-2.0.0"
+    api_calls: int = 0
+    estimated_credits: float = 0.0
 
 
 class VerificationResult(BaseModel):
@@ -114,3 +153,15 @@ class VerificationResult(BaseModel):
     error: Optional[str] = None
     provider_health: Optional[Dict[str, Any]] = None
     policy_evaluation: Optional[Dict[str, Any]] = None
+    verification_id: Optional[str] = None
+    answer_generated_at: Optional[str] = None
+    verification_mode: Optional[str] = None
+    repair_mode: Optional[str] = None
+    corrected_answer: Optional[str] = None
+    repair_records: List[Dict[str, Any]] = Field(default_factory=list)
+    dependency_graph: Optional[Dict[str, Any]] = None
+    temporal_timeline: List[Dict[str, Any]] = Field(default_factory=list)
+    search_executions: List[Dict[str, Any]] = Field(default_factory=list)
+    certificate: Optional[Dict[str, Any]] = None
+    score_summary: Optional[Dict[str, Any]] = None
+    freshness_risk_summary: Optional[Dict[str, Any]] = None

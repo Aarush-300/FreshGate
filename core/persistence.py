@@ -43,19 +43,19 @@ class SQLiteFeatureStore:
     def for_owner(self, owner_id: Any) -> "SQLiteFeatureStore":
         return self
 
-    def _connect(self) -> sqlite3.Connection:
+    def _connect(self, *, foreign_keys: bool = True) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, timeout=10.0, isolation_level="DEFERRED")
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        conn.execute("PRAGMA busy_timeout = 10000")
+        if foreign_keys:
+            conn.execute("PRAGMA foreign_keys = ON")
         # WAL + NORMAL keeps the store consistent through process crashes while
         # avoiding a full fsync for every small immutable snapshot write.
         conn.execute("PRAGMA synchronous = NORMAL")
         return conn
 
     @contextmanager
-    def _connection(self) -> Iterator[sqlite3.Connection]:
-        conn = self._connect()
+    def _connection(self, *, foreign_keys: bool = True) -> Iterator[sqlite3.Connection]:
+        conn = self._connect(foreign_keys=foreign_keys)
         try:
             with conn:
                 yield conn
@@ -67,7 +67,10 @@ class SQLiteFeatureStore:
         if str(db_parent) not in ("", "."):
             db_parent.mkdir(parents=True, exist_ok=True)
         with self._lock, self._connection() as conn:
-            conn.execute("PRAGMA journal_mode = WAL")
+            # On Windows NTFS, WAL creation/checkpoint/unlink on every per-call open/close adds ~12ms overhead;
+            # TRUNCATE preserves ACID rollback journaling cleanly across per-request connections.
+            jm = "TRUNCATE" if os.name == "nt" else "WAL"
+            conn.execute(f"PRAGMA journal_mode = {jm}")
             version = int(conn.execute("PRAGMA user_version").fetchone()[0])
             if version > SCHEMA_VERSION:
                 raise FeatureStoreError(
@@ -477,7 +480,7 @@ class SQLiteFeatureStore:
             )
             return cursor.rowcount > 0
 
-    def save_snapshot(self, snapshot: dict[str, Any]) -> dict[str, Any]:
+    def save_snapshot(self, snapshot: dict[str, Any], *, external_conn: Optional[sqlite3.Connection] = None) -> dict[str, Any]:
         text = str(snapshot.get("claim_text", "")).strip()
         category = str(snapshot.get("category", "other")).strip()
         if not text or not category:
@@ -506,19 +509,25 @@ class SQLiteFeatureStore:
             "predicted_flip_probability": snapshot.get("predicted_flip_probability"),
             "recommended_check_interval": snapshot.get("recommended_check_interval"),
         }
-        with self._lock, self._connection() as conn:
-            conn.execute(
-                "INSERT INTO verification_snapshots (id, verification_id, claim_fingerprint, claim_text, category, "
-                "verdict, freshness_score, sources_json, policy_id, checked_at, cached, verification_duration, metadata_json, "
-                "volatility_score, evidence_gap, predicted_flip_probability, recommended_check_interval) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (record["id"], record["verification_id"], record["claim_fingerprint"], text, category,
-                 record["verdict"], record["freshness_score"], self._json(record["sources"]), record["policy_id"],
-                 record["checked_at"], int(record["cached"]), record["verification_duration"],
-                 self._json(record["metadata"]),
-                 record["volatility_score"], record["evidence_gap"],
-                 record["predicted_flip_probability"], record["recommended_check_interval"]),
-            )
+        sql = (
+            "INSERT INTO verification_snapshots (id, verification_id, claim_fingerprint, claim_text, category, "
+            "verdict, freshness_score, sources_json, policy_id, checked_at, cached, verification_duration, metadata_json, "
+            "volatility_score, evidence_gap, predicted_flip_probability, recommended_check_interval) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        )
+        params = (
+            record["id"], record["verification_id"], record["claim_fingerprint"], text, category,
+            record["verdict"], record["freshness_score"], self._json(record["sources"]), record["policy_id"],
+            record["checked_at"], int(record["cached"]), record["verification_duration"],
+            self._json(record["metadata"]),
+            record["volatility_score"], record["evidence_gap"],
+            record["predicted_flip_probability"], record["recommended_check_interval"],
+        )
+        if external_conn is not None:
+            external_conn.execute(sql, params)
+        else:
+            with self._lock, self._connection(foreign_keys=False) as conn:
+                conn.execute(sql, params)
         return record
 
     def get_snapshot(self, snapshot_id: str) -> Optional[dict[str, Any]]:
@@ -532,6 +541,19 @@ class SQLiteFeatureStore:
                 "SELECT * FROM verification_snapshots WHERE verification_id = ?", (verification_id,)
             ).fetchone()
         return self._row_json(row, ("sources_json", "metadata_json"))
+
+    def list_history_claims(self) -> list[dict[str, Any]]:
+        with self._connection() as conn:
+            rows = conn.execute("""
+                SELECT claim_fingerprint, claim_text FROM (
+                    SELECT claim_fingerprint, claim_text, checked_at,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY claim_fingerprint ORDER BY checked_at DESC, id DESC
+                           ) AS position
+                    FROM verification_snapshots
+                ) WHERE position = 1 ORDER BY checked_at DESC, claim_fingerprint
+            """).fetchall()
+        return [dict(row) for row in rows]
 
     def list_snapshots(
         self, fingerprint: str, limit: int = 100, offset: int = 0, newest_first: bool = True

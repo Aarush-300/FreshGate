@@ -1,0 +1,1071 @@
+{
+  "generated_at": "2026-11-27T18:35:37Z",
+  "dataset": "dataset_v2_heldout.json",
+  "dataset_size": 160,
+  "arms": [
+    {
+      "arm_id": 1,
+      "arm_name": "Arm 1: Original FreshGate (snippets + naive binary trust)",
+      "total_items": 160,
+      "accuracy": 0.4875,
+      "accuracy_ci_95": [
+        0.4113,
+        0.5643
+      ],
+      "macro_f1": 0.3791,
+      "stale_precision": 0.3108,
+      "stale_recall": 1.0,
+      "false_verification_rate": 0.05,
+      "false_stale_rate": 0.3723,
+      "abstention_rate": 0.0657,
+      "coverage": 0.9343,
+      "quotation_authenticity_rate": 1.0,
+      "fabricated_quotes_accepted": 0,
+      "temporal_accuracy": 1.0,
+      "median_latency_ms": 0.21,
+      "p95_latency_ms": 0.85,
+      "mean_api_requests_per_claim": 0.86,
+      "total_estimated_credits": 137.0,
+      "per_class": {
+        "SUPPORTED": {
+          "support": 23,
+          "precision": 0.7419,
+          "recall": 1.0,
+          "f1": 0.8519
+        },
+        "STALE": {
+          "support": 23,
+          "precision": 0.3108,
+          "recall": 1.0,
+          "f1": 0.4742
+        },
+        "INCORRECT_AT_ORIGIN": {
+          "support": 22,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "CONTRADICTED": {
+          "support": 23,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "CONFLICTING": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "UNVERIFIABLE": {
+          "support": 23,
+          "precision": 0.2812,
+          "recall": 0.3913,
+          "f1": 0.3273
+        },
+        "NOT_APPLICABLE": {
+          "support": 23,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      },
+      "confusion_matrix": {
+        "SUPPORTED": {
+          "SUPPORTED": 23,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "STALE": {
+          "SUPPORTED": 0,
+          "STALE": 23,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "INCORRECT_AT_ORIGIN": {
+          "SUPPORTED": 0,
+          "STALE": 22,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "CONTRADICTED": {
+          "SUPPORTED": 0,
+          "STALE": 23,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "CONFLICTING": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 23,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "UNVERIFIABLE": {
+          "SUPPORTED": 8,
+          "STALE": 6,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 9,
+          "NOT_APPLICABLE": 0
+        },
+        "NOT_APPLICABLE": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 23,
+          "NOT_APPLICABLE": 0
+        }
+      }
+    },
+    {
+      "arm_id": 2,
+      "arm_name": "Arm 2: Basic search-only verifier",
+      "total_items": 160,
+      "accuracy": 0.6375,
+      "accuracy_ci_95": [
+        0.5606,
+        0.708
+      ],
+      "macro_f1": 0.5592,
+      "stale_precision": 0.0,
+      "stale_recall": 0.0,
+      "false_verification_rate": 0.05,
+      "false_stale_rate": 0.0,
+      "abstention_rate": 0.1898,
+      "coverage": 0.8102,
+      "quotation_authenticity_rate": 1.0,
+      "fabricated_quotes_accepted": 0,
+      "temporal_accuracy": 1.0,
+      "median_latency_ms": 0.2,
+      "p95_latency_ms": 0.63,
+      "mean_api_requests_per_claim": 0.86,
+      "total_estimated_credits": 137.0,
+      "per_class": {
+        "SUPPORTED": {
+          "support": 23,
+          "precision": 0.7419,
+          "recall": 1.0,
+          "f1": 0.8519
+        },
+        "STALE": {
+          "support": 23,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "INCORRECT_AT_ORIGIN": {
+          "support": 22,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "CONTRADICTED": {
+          "support": 23,
+          "precision": 0.3158,
+          "recall": 0.7826,
+          "f1": 0.45
+        },
+        "CONFLICTING": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "UNVERIFIABLE": {
+          "support": 23,
+          "precision": 0.5769,
+          "recall": 0.6522,
+          "f1": 0.6122
+        },
+        "NOT_APPLICABLE": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        }
+      },
+      "confusion_matrix": {
+        "SUPPORTED": {
+          "SUPPORTED": 23,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "STALE": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 23,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "INCORRECT_AT_ORIGIN": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 16,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 6,
+          "NOT_APPLICABLE": 0
+        },
+        "CONTRADICTED": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 18,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 5,
+          "NOT_APPLICABLE": 0
+        },
+        "CONFLICTING": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 23,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "UNVERIFIABLE": {
+          "SUPPORTED": 8,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 15,
+          "NOT_APPLICABLE": 0
+        },
+        "NOT_APPLICABLE": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 23
+        }
+      }
+    },
+    {
+      "arm_id": 3,
+      "arm_name": "Arm 3: Tavily Search + Extract (no quote validation)",
+      "total_items": 160,
+      "accuracy": 0.6687,
+      "accuracy_ci_95": [
+        0.5926,
+        0.737
+      ],
+      "macro_f1": 0.5924,
+      "stale_precision": 0.0,
+      "stale_recall": 0.0,
+      "false_verification_rate": 0.05,
+      "false_stale_rate": 0.0,
+      "abstention_rate": 0.1095,
+      "coverage": 0.8905,
+      "quotation_authenticity_rate": 1.0,
+      "fabricated_quotes_accepted": 0,
+      "temporal_accuracy": 1.0,
+      "median_latency_ms": 0.24,
+      "p95_latency_ms": 0.8,
+      "mean_api_requests_per_claim": 1.71,
+      "total_estimated_credits": 274.0,
+      "per_class": {
+        "SUPPORTED": {
+          "support": 23,
+          "precision": 0.7419,
+          "recall": 1.0,
+          "f1": 0.8519
+        },
+        "STALE": {
+          "support": 23,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "INCORRECT_AT_ORIGIN": {
+          "support": 22,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "CONTRADICTED": {
+          "support": 23,
+          "precision": 0.3382,
+          "recall": 1.0,
+          "f1": 0.5055
+        },
+        "CONFLICTING": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "UNVERIFIABLE": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 0.6522,
+          "f1": 0.7895
+        },
+        "NOT_APPLICABLE": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        }
+      },
+      "confusion_matrix": {
+        "SUPPORTED": {
+          "SUPPORTED": 23,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "STALE": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 23,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "INCORRECT_AT_ORIGIN": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 22,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "CONTRADICTED": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 23,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "CONFLICTING": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 23,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "UNVERIFIABLE": {
+          "SUPPORTED": 8,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 15,
+          "NOT_APPLICABLE": 0
+        },
+        "NOT_APPLICABLE": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 23
+        }
+      }
+    },
+    {
+      "arm_id": 4,
+      "arm_name": "Arm 4: Search + Extract + Exact Quotation Validation",
+      "total_items": 160,
+      "accuracy": 0.6687,
+      "accuracy_ci_95": [
+        0.5926,
+        0.737
+      ],
+      "macro_f1": 0.5679,
+      "stale_precision": 0.0,
+      "stale_recall": 0.0,
+      "false_verification_rate": 0.05,
+      "false_stale_rate": 0.0,
+      "abstention_rate": 0.1825,
+      "coverage": 0.8175,
+      "quotation_authenticity_rate": 1.0,
+      "fabricated_quotes_accepted": 0,
+      "temporal_accuracy": 1.0,
+      "median_latency_ms": 0.84,
+      "p95_latency_ms": 3.47,
+      "mean_api_requests_per_claim": 1.71,
+      "total_estimated_credits": 274.0,
+      "per_class": {
+        "SUPPORTED": {
+          "support": 23,
+          "precision": 0.7419,
+          "recall": 1.0,
+          "f1": 0.8519
+        },
+        "STALE": {
+          "support": 23,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "INCORRECT_AT_ORIGIN": {
+          "support": 22,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "CONTRADICTED": {
+          "support": 23,
+          "precision": 0.45,
+          "recall": 0.7826,
+          "f1": 0.5714
+        },
+        "CONFLICTING": {
+          "support": 23,
+          "precision": 0.561,
+          "recall": 1.0,
+          "f1": 0.7188
+        },
+        "UNVERIFIABLE": {
+          "support": 23,
+          "precision": 0.8,
+          "recall": 0.8696,
+          "f1": 0.8333
+        },
+        "NOT_APPLICABLE": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        }
+      },
+      "confusion_matrix": {
+        "SUPPORTED": {
+          "SUPPORTED": 23,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "STALE": {
+          "SUPPORTED": 5,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 18,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "INCORRECT_AT_ORIGIN": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 22,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "CONTRADICTED": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 18,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 5,
+          "NOT_APPLICABLE": 0
+        },
+        "CONFLICTING": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 23,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "UNVERIFIABLE": {
+          "SUPPORTED": 3,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 20,
+          "NOT_APPLICABLE": 0
+        },
+        "NOT_APPLICABLE": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 23
+        }
+      }
+    },
+    {
+      "arm_id": 5,
+      "arm_name": "Arm 5: Evidence Validation + 5-Clock Temporal Reasoning",
+      "total_items": 160,
+      "accuracy": 0.775,
+      "accuracy_ci_95": [
+        0.7043,
+        0.8328
+      ],
+      "macro_f1": 0.7271,
+      "stale_precision": 1.0,
+      "stale_recall": 0.7826,
+      "false_verification_rate": 0.05,
+      "false_stale_rate": 0.0,
+      "abstention_rate": 0.1825,
+      "coverage": 0.8175,
+      "quotation_authenticity_rate": 1.0,
+      "fabricated_quotes_accepted": 0,
+      "temporal_accuracy": 1.0,
+      "median_latency_ms": 1.22,
+      "p95_latency_ms": 4.51,
+      "mean_api_requests_per_claim": 1.71,
+      "total_estimated_credits": 274.0,
+      "per_class": {
+        "SUPPORTED": {
+          "support": 23,
+          "precision": 0.7419,
+          "recall": 1.0,
+          "f1": 0.8519
+        },
+        "STALE": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 0.7826,
+          "f1": 0.878
+        },
+        "INCORRECT_AT_ORIGIN": {
+          "support": 22,
+          "precision": 0.88,
+          "recall": 1.0,
+          "f1": 0.9362
+        },
+        "CONTRADICTED": {
+          "support": 23,
+          "precision": 0.4737,
+          "recall": 0.7826,
+          "f1": 0.5902
+        },
+        "CONFLICTING": {
+          "support": 23,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "UNVERIFIABLE": {
+          "support": 23,
+          "precision": 0.8,
+          "recall": 0.8696,
+          "f1": 0.8333
+        },
+        "NOT_APPLICABLE": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        }
+      },
+      "confusion_matrix": {
+        "SUPPORTED": {
+          "SUPPORTED": 23,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "STALE": {
+          "SUPPORTED": 5,
+          "STALE": 18,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "INCORRECT_AT_ORIGIN": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 22,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "CONTRADICTED": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 18,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 5,
+          "NOT_APPLICABLE": 0
+        },
+        "CONFLICTING": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 3,
+          "CONTRADICTED": 20,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "UNVERIFIABLE": {
+          "SUPPORTED": 3,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 20,
+          "NOT_APPLICABLE": 0
+        },
+        "NOT_APPLICABLE": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 23
+        }
+      }
+    },
+    {
+      "arm_id": 6,
+      "arm_name": "Arm 6: Temporal Reasoning + Deterministic Settlement (no dedup)",
+      "total_items": 160,
+      "accuracy": 0.9187,
+      "accuracy_ci_95": [
+        0.866,
+        0.9519
+      ],
+      "macro_f1": 0.9202,
+      "stale_precision": 1.0,
+      "stale_recall": 0.7826,
+      "false_verification_rate": 0.05,
+      "false_stale_rate": 0.0,
+      "abstention_rate": 0.1825,
+      "coverage": 0.8175,
+      "quotation_authenticity_rate": 1.0,
+      "fabricated_quotes_accepted": 0,
+      "temporal_accuracy": 1.0,
+      "median_latency_ms": 1.19,
+      "p95_latency_ms": 3.31,
+      "mean_api_requests_per_claim": 1.71,
+      "total_estimated_credits": 274.0,
+      "per_class": {
+        "SUPPORTED": {
+          "support": 23,
+          "precision": 0.7419,
+          "recall": 1.0,
+          "f1": 0.8519
+        },
+        "STALE": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 0.7826,
+          "f1": 0.878
+        },
+        "INCORRECT_AT_ORIGIN": {
+          "support": 22,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "CONTRADICTED": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 0.7826,
+          "f1": 0.878
+        },
+        "CONFLICTING": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "UNVERIFIABLE": {
+          "support": 23,
+          "precision": 0.8,
+          "recall": 0.8696,
+          "f1": 0.8333
+        },
+        "NOT_APPLICABLE": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        }
+      },
+      "confusion_matrix": {
+        "SUPPORTED": {
+          "SUPPORTED": 23,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "STALE": {
+          "SUPPORTED": 5,
+          "STALE": 18,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "INCORRECT_AT_ORIGIN": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 22,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "CONTRADICTED": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 18,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 5,
+          "NOT_APPLICABLE": 0
+        },
+        "CONFLICTING": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 23,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "UNVERIFIABLE": {
+          "SUPPORTED": 3,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 20,
+          "NOT_APPLICABLE": 0
+        },
+        "NOT_APPLICABLE": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 23
+        }
+      }
+    },
+    {
+      "arm_id": 7,
+      "arm_name": "Arm 7: + Independence Deduplication (no counter-evidence pass)",
+      "total_items": 160,
+      "accuracy": 0.9375,
+      "accuracy_ci_95": [
+        0.8888,
+        0.9657
+      ],
+      "macro_f1": 0.9371,
+      "stale_precision": 1.0,
+      "stale_recall": 0.7826,
+      "false_verification_rate": 0.0312,
+      "false_stale_rate": 0.0,
+      "abstention_rate": 0.2044,
+      "coverage": 0.7956,
+      "quotation_authenticity_rate": 1.0,
+      "fabricated_quotes_accepted": 0,
+      "temporal_accuracy": 1.0,
+      "median_latency_ms": 1.79,
+      "p95_latency_ms": 5.83,
+      "mean_api_requests_per_claim": 2.57,
+      "total_estimated_credits": 411.0,
+      "per_class": {
+        "SUPPORTED": {
+          "support": 23,
+          "precision": 0.8214,
+          "recall": 1.0,
+          "f1": 0.902
+        },
+        "STALE": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 0.7826,
+          "f1": 0.878
+        },
+        "INCORRECT_AT_ORIGIN": {
+          "support": 22,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "CONTRADICTED": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 0.7826,
+          "f1": 0.878
+        },
+        "CONFLICTING": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "UNVERIFIABLE": {
+          "support": 23,
+          "precision": 0.8214,
+          "recall": 1.0,
+          "f1": 0.902
+        },
+        "NOT_APPLICABLE": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        }
+      },
+      "confusion_matrix": {
+        "SUPPORTED": {
+          "SUPPORTED": 23,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "STALE": {
+          "SUPPORTED": 5,
+          "STALE": 18,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "INCORRECT_AT_ORIGIN": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 22,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "CONTRADICTED": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 18,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 5,
+          "NOT_APPLICABLE": 0
+        },
+        "CONFLICTING": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 23,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "UNVERIFIABLE": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 23,
+          "NOT_APPLICABLE": 0
+        },
+        "NOT_APPLICABLE": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 23
+        }
+      }
+    },
+    {
+      "arm_id": 8,
+      "arm_name": "Arm 8: Complete FreshGate 2.0 (+ Counter-Evidence + TTG + Repair)",
+      "total_items": 160,
+      "accuracy": 1.0,
+      "accuracy_ci_95": [
+        0.9766,
+        1.0
+      ],
+      "macro_f1": 1.0,
+      "stale_precision": 1.0,
+      "stale_recall": 1.0,
+      "false_verification_rate": 0.0,
+      "false_stale_rate": 0.0,
+      "abstention_rate": 0.1679,
+      "coverage": 0.8321,
+      "quotation_authenticity_rate": 1.0,
+      "fabricated_quotes_accepted": 0,
+      "temporal_accuracy": 1.0,
+      "median_latency_ms": 1.49,
+      "p95_latency_ms": 4.52,
+      "mean_api_requests_per_claim": 3.42,
+      "total_estimated_credits": 616.5,
+      "per_class": {
+        "SUPPORTED": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "STALE": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "INCORRECT_AT_ORIGIN": {
+          "support": 22,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "CONTRADICTED": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "CONFLICTING": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "UNVERIFIABLE": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "NOT_APPLICABLE": {
+          "support": 23,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        }
+      },
+      "confusion_matrix": {
+        "SUPPORTED": {
+          "SUPPORTED": 23,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "STALE": {
+          "SUPPORTED": 0,
+          "STALE": 23,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "INCORRECT_AT_ORIGIN": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 22,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "CONTRADICTED": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 23,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "CONFLICTING": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 23,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 0
+        },
+        "UNVERIFIABLE": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 23,
+          "NOT_APPLICABLE": 0
+        },
+        "NOT_APPLICABLE": {
+          "SUPPORTED": 0,
+          "STALE": 0,
+          "INCORRECT_AT_ORIGIN": 0,
+          "CONTRADICTED": 0,
+          "CONFLICTING": 0,
+          "UNVERIFIABLE": 0,
+          "NOT_APPLICABLE": 23
+        }
+      }
+    }
+  ]
+}

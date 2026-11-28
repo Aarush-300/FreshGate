@@ -148,3 +148,40 @@ async def test_live_outdated_claim_contradicted():
 
     assert verified.verdict in ("contradicted", "unverifiable")
     assert len(verified.sources) > 0
+
+
+@pytest.mark.asyncio
+async def test_judge_receives_later_evidence_from_same_publisher():
+    sources = [
+        {"url": f"https://example.com/release/{i}", "content": f"Release note {i}"}
+        for i in range(6)
+    ]
+    judge = AsyncMock()
+    judge.complete.return_value = '{"verdict": "confirmed"}'
+    verifier = ClaimVerifier(tavily_client=MockTavilyClient(sources), judge_llm=judge)
+    await verifier.verify_claim(Claim(id="c", text="Version six is current", type="version"))
+    prompt = judge.complete.await_args.args[0]
+    assert all(source["url"] in prompt for source in sources)
+
+
+@pytest.mark.asyncio
+async def test_negative_leadership_claim_searches_for_updates_and_preserves_polarity():
+    tavily = AsyncMock(spec=TavilySearchClient)
+    resignation = {"url": "https://example.com/resigned", "content": "CEO resigned November 12."}
+    reinstatement = {"url": "https://example.com/returned", "content": "CEO reinstated November 23."}
+
+    async def search(query, **options):
+        assert "is not" not in query
+        return [resignation, reinstatement] if options.get("recent_news") else [resignation]
+
+    tavily.search.side_effect = search
+    judge = AsyncMock()
+    judge.complete.return_value = '{"verdict": "contradicted"}'
+    verifier = ClaimVerifier(tavily_client=tavily, judge_llm=judge)
+    claim = Claim(id="c", text="Jensen Huang is not the CEO of NVIDIA", type="leadership")
+    await verifier.verify_claim(claim)
+    prompt = judge.complete.await_args.args[0]
+    assert claim.text in prompt
+    assert prompt.count(resignation["content"]) == 1
+    assert reinstatement["content"] in prompt
+    assert "Verification date (UTC)" in prompt

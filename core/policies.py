@@ -159,6 +159,7 @@ def evaluate_policy_preview(policy: PolicyConfig, claims: list[PolicyPreviewClai
 
 
 def evaluate_policy_result(policy: PolicyConfig, claims: list[Claim]) -> dict[str, Any]:
+    """Evaluate Policy Studio 1.0 + 2.0 conditions without overriding factual truth into SUPPORTED."""
     preview_claims = [
         PolicyPreviewClaim(
             id=claim.id,
@@ -169,4 +170,73 @@ def evaluate_policy_result(policy: PolicyConfig, claims: list[Claim]) -> dict[st
         )
         for claim in claims
     ]
-    return evaluate_policy_preview(policy, preview_claims)
+    base = evaluate_policy_preview(policy, preview_claims)
+
+    # Policy Studio 2.0 extended checks over rich FreshGate 2.0 Claim objects
+    extra_failures: list[dict[str, Any]] = []
+    min_qual = float(getattr(policy, "min_evidence_quality", 0.0) or 0.0)
+    req_auth = bool(getattr(policy, "require_authoritative_sources", False))
+    req_indep = int(getattr(policy, "require_independent_corroboration", 1) or 1)
+    req_quote = bool(getattr(policy, "require_quotation_validation", False))
+    allowed_verdicts = {v.upper() for v in (getattr(policy, "allowed_verdicts", None) or []) if v}
+    conflict_mode = str(getattr(policy, "conflicting_evidence_handling", "flag") or "flag")
+    unverifiable_mode = str(getattr(policy, "unverifiable_claim_handling", "allow") or "allow")
+    human_stale = bool(getattr(policy, "require_human_review_for_stale", False))
+
+    human_review_required = False
+    for idx, claim in enumerate(claims):
+        if claim.type not in policy.categories:
+            continue
+        reasons: list[str] = []
+        canon = str(getattr(claim, "canonical_verdict", None) or (
+            "SUPPORTED" if claim.verdict == "confirmed" else (
+                "CONFLICTING" if claim.verdict == "partially_supported" else (
+                    "UNVERIFIABLE" if claim.verdict == "unverifiable" else "CONTRADICTED"
+                )
+            )
+        )).upper()
+        evs = getattr(claim, "evidence_items", None) or []
+        eq = getattr(claim, "evidence_quality", None)
+
+        if min_qual > 0.0 and (eq is None or float(eq) < min_qual):
+            reasons.append(f"evidence_quality {eq} < required {min_qual}")
+        if req_auth and not any((s.is_primary or s.authority_score >= 0.85) for s in (claim.sources or [])):
+            reasons.append("missing_authoritative_primary_source")
+        if req_indep > 1 and evs:
+            from core.source_authority import count_independent_sources
+            indep = count_independent_sources(evs)
+            if indep < req_indep:
+                reasons.append(f"independent_corroboration {indep} < required {req_indep}")
+        if req_quote and evs:
+            has_valid_q = any(ev.get("quote_validation_status") in {"exact_match", "normalized_match", "matched_in_snippet_only"} for ev in evs)
+            if not has_valid_q:
+                reasons.append("missing_validated_quotation")
+        if allowed_verdicts and canon not in allowed_verdicts and str(claim.verdict).upper() not in allowed_verdicts:
+            reasons.append(f"verdict_{canon}_not_in_allowed_verdicts")
+        if canon == "CONFLICTING" and conflict_mode in {"reject", "human_review"}:
+            if conflict_mode == "human_review":
+                human_review_required = True
+            else:
+                reasons.append("conflicting_evidence_rejected_by_policy")
+        if canon == "UNVERIFIABLE" and unverifiable_mode in {"reject", "human_review"}:
+            if unverifiable_mode == "human_review":
+                human_review_required = True
+            else:
+                reasons.append("unverifiable_claim_rejected_by_policy")
+        if human_stale and canon in {"STALE", "INCORRECT_AT_ORIGIN", "CONTRADICTED"}:
+            human_review_required = True
+
+        if reasons:
+            extra_failures.append({"claim_id": claim.id, "reasons": reasons})
+            if idx < len(base["claims"]):
+                base["claims"][idx]["decision"] = "policy_failed"
+                base["claims"][idx]["policy_v2_reasons"] = reasons
+
+    if extra_failures:
+        base["decision"] = {"shadow": "would_fail", "warn": "warning", "enforce": "rejected"}[policy.verification_mode]
+        base["accepted"] = not (policy.verification_mode == "enforce")
+    base["v2_violations"] = extra_failures
+    base["human_review_required"] = human_review_required
+    base["allow_auto_repair"] = bool(getattr(policy, "allow_auto_repair", False))
+    base["repair_mode"] = str(getattr(policy, "repair_mode", "suggest_corrections") or "suggest_corrections")
+    return base

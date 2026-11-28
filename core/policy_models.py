@@ -54,6 +54,35 @@ class PolicyConfig(BaseModel):
     cache_enabled: bool = True
     cache_ttl_seconds: dict[str, int] = Field(default_factory=dict)
     jurisdiction: Optional[str] = Field(default=None, max_length=120)
+    min_evidence_quality: float = Field(default=0.0, ge=0.0, le=1.0)
+    require_authoritative_sources: bool = False
+    require_independent_corroboration: int = Field(default=1, ge=1, le=10)
+    require_quotation_validation: bool = False
+    allowed_verdicts: list[str] = Field(default_factory=list)
+    require_historical_correctness: bool = False
+    max_verification_latency_ms: Optional[int] = Field(default=None, ge=100, le=300000)
+    max_search_budget: Optional[int] = Field(default=None, ge=1, le=20)
+    allow_auto_repair: bool = False
+    repair_mode: str = "suggest_corrections"
+    conflicting_evidence_handling: str = "flag"
+    unverifiable_claim_handling: str = "allow"
+    require_human_review_for_stale: bool = False
+    volatility_overrides: dict[str, str] = Field(default_factory=dict)
+    # Policy Studio 2.0 additive fields
+    min_evidence_quality: float = Field(default=0.0, ge=0.0, le=1.0)
+    require_authoritative_sources: bool = False
+    require_independent_corroboration: int = Field(default=1, ge=1, le=10)
+    require_quotation_validation: bool = False
+    allowed_verdicts: list[str] = Field(default_factory=list)
+    require_historical_correctness: bool = False
+    max_verification_latency_ms: Optional[int] = Field(default=None, ge=100, le=300000)
+    max_search_budget: Optional[int] = Field(default=None, ge=1, le=20)
+    allow_auto_repair: bool = False
+    repair_mode: str = "suggest_corrections"
+    conflicting_evidence_handling: str = "flag"
+    unverifiable_claim_handling: str = "allow"
+    require_human_review_for_stale: bool = False
+    volatility_overrides: dict[str, str] = Field(default_factory=dict)
     created_at: float = Field(default_factory=time.time)
     updated_at: float = Field(default_factory=time.time)
 
@@ -184,3 +213,17 @@ class PolicyCreateRequest(BaseModel):
     cache_enabled: bool = True
     cache_ttl_seconds: dict[str, int] = Field(default_factory=dict)
     jurisdiction: Optional[str] = Field(default=None, max_length=120)
+    min_evidence_quality: float = Field(default=0.0, ge=0.0, le=1.0)
+    require_authoritative_sources: bool = False
+    require_independent_corroboration: int = Field(default=1, ge=1, le=10)
+    require_quotation_validation: bool = False
+    allowed_verdicts: list[str] = Field(default_factory=list)
+    require_historical_correctness: bool = False
+    max_verification_latency_ms: Optional[int] = Field(default=None, ge=100, le=300000)
+    max_search_budget: Optional[int] = Field(default=None, ge=1, le=20)
+    allow_auto_repair: bool = False
+    repair_mode: str = "suggest_corrections"
+    conflicting_evidence_handling: str = "flag"
+    unverifiable_claim_handling: str = "allow"
+    require_human_review_for_stale: bool = False
+    volatility_overrides: dict[str, str] = Field(default_factory=dict)

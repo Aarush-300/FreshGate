@@ -19,6 +19,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application source code (excluding secrets via .dockerignore)
 COPY core/ ./core/
+COPY freshgate/ ./freshgate/
 COPY server/ ./server/
 COPY --from=dashboard-build /dashboard/dist/ ./dashboard/dist/
 COPY bench/results.md ./bench/results.md

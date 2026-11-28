@@ -22,12 +22,13 @@ def save_claim_snapshot(
     fingerprint: Optional[str] = None,
     metadata: Optional[dict[str, Any]] = None,
     store: Optional[SQLiteFeatureStore] = None,
+    external_conn: Any = None,
 ) -> dict[str, Any]:
     """Persist one result and attach its immutable history identifier to the claim."""
     effective_jurisdiction = jurisdiction or (policy.jurisdiction if policy else None)
-    score_components = compute_score_dimensions(claim)
+    score_components = claim.freshness_breakdown or compute_score_dimensions(claim)
     verification_id = str(uuid.uuid4())
-    identity = fingerprint or claim_fingerprint(
+    identity = fingerprint or claim.claim_fingerprint or claim_fingerprint(
         claim.text,
         claim.type,
         entities=claim.entities,
@@ -42,7 +43,8 @@ def save_claim_snapshot(
         "policy_updated_at": policy.updated_at if policy else None,
         **(metadata or {}),
     }
-    snapshot = (store or get_feature_store()).save_snapshot({
+    target_store = store or get_feature_store()
+    snap_payload = {
         "verification_id": verification_id,
         "claim_fingerprint": identity,
         "claim_text": claim.text,
@@ -55,7 +57,11 @@ def save_claim_snapshot(
         "cached": claim.cached,
         "verification_duration": duration_seconds,
         "metadata": details,
-    })
+    }
+    if external_conn is not None and isinstance(target_store, SQLiteFeatureStore):
+        snapshot = target_store.save_snapshot(snap_payload, external_conn=external_conn)
+    else:
+        snapshot = target_store.save_snapshot(snap_payload)
     claim.verification_id = verification_id
     claim.claim_fingerprint = identity
     return snapshot
@@ -67,6 +73,7 @@ def record_claims(
     policy: Optional[PolicyConfig] = None,
     duration_seconds: Optional[float] = None,
     store: Optional[SQLiteFeatureStore] = None,
+    external_conn: Any = None,
 ) -> list[dict[str, Any]]:
     repository = store or get_feature_store()
     return [
@@ -75,6 +82,7 @@ def record_claims(
             policy=policy,
             duration_seconds=duration_seconds,
             store=repository,
+            external_conn=external_conn,
         )
         for claim in claims
     ]

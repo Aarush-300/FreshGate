@@ -56,6 +56,11 @@ def _add_evaluation_options(parser: argparse.ArgumentParser) -> None:
                         help="Treat unverifiable claims as a failed condition")
     parser.add_argument("--warning-only", action="store_true",
                         help="Report failed conditions as warnings and always exit successfully")
+    parser.add_argument("--generated-at", help="ISO timestamp/date when the answer was generated")
+    parser.add_argument("--mode", choices=("fast", "standard", "deep", "adaptive"), default="standard",
+                        help="Cost-aware verification profile (default: standard)")
+    parser.add_argument("--repair-mode", choices=("detection_only", "suggest_corrections", "auto_repair", "block_unsupported", "human_review"),
+                        help="Automatic answer repair behavior")
     parser.add_argument("--format", choices=("text", "json", "markdown"), default="text",
                         help="Output format (default: text)")
 
@@ -84,6 +89,16 @@ def build_parser() -> argparse.ArgumentParser:
     benchmark = commands.add_parser("benchmark", help="Run FreshGate's existing benchmark suite")
     benchmark.add_argument("--suite", choices=("unit", "realworld", "adversarial", "all"), default="all")
     benchmark.add_argument("--live", action="store_true", help="Run existing benchmark with configured live provider APIs")
+
+    cert = commands.add_parser("certificate", help="Verify an exported FreshGate Answer Certificate JSON file")
+    cert.add_argument("--file", required=True, help="Path to saved AnswerCertificate JSON")
+    cert.add_argument("--answer-text", help="Optional original answer text to match SHA-256 answer_hash")
+    cert.add_argument("--offline", action="store_true", help="Verify locally without calling an API server")
+    _add_connection_options(cert)
+
+    replay_cmd = commands.add_parser("replay", help="Run historical offline replay for a verification ID or fingerprint")
+    replay_cmd.add_argument("identifier", help="Verification ID (ver-...) or claim fingerprint")
+    _add_connection_options(replay_cmd)
     return parser
 
 
@@ -135,10 +150,26 @@ def _load_batch_file(path: str) -> list[dict[str, str]]:
     return answers
 
 
+def _call_verify_client(client: FreshGateClient, answer: str, args: argparse.Namespace, policy_id: Optional[str]) -> dict:
+    extra: dict[str, Any] = {}
+    if getattr(args, "generated_at", None):
+        extra["generated_at"] = args.generated_at
+    if getattr(args, "mode", None) and args.mode != "standard":
+        extra["mode"] = args.mode
+    if getattr(args, "repair_mode", None):
+        extra["repair_mode"] = args.repair_mode
+    if not extra:
+        return client.verify(answer, policy_id=policy_id)
+    try:
+        return client.verify(answer, policy_id=policy_id, **extra)
+    except TypeError:
+        return client.verify(answer, policy_id=policy_id)
+
+
 def _run_verify(args: argparse.Namespace) -> int:
     answer = _read_text_argument(args)
     with _client(args) as client:
-        result = client.verify(answer, policy_id=args.policy_id)
+        result = _call_verify_client(client, answer, args, args.policy_id)
     evaluation = evaluate_result(
         result,
         min_score=args.min_score,
@@ -155,7 +186,7 @@ def _run_batch(args: argparse.Namespace) -> int:
     with _client(args) as client:
         for item in answers:
             policy_id = item["policy_id"] or args.policy_id
-            result = client.verify(item["answer"], policy_id=policy_id)
+            result = _call_verify_client(client, item["answer"], args, policy_id)
             evaluation = evaluate_result(
                 result,
                 min_score=args.min_score,
@@ -202,6 +233,21 @@ def main(argv: Optional[list[str]] = None) -> int:
             return _run_status(args)
         if args.command == "benchmark":
             return _run_benchmark(args)
+        if args.command == "certificate":
+            cert_payload = json.loads(Path(args.file).read_text(encoding="utf-8"))
+            if args.offline:
+                from core.certificates import verify_certificate_integrity
+                out = verify_certificate_integrity(cert_payload, answer_text=args.answer_text)
+            else:
+                with _client(args) as client:
+                    out = client.verify_certificate(cert_payload, answer_text=args.answer_text)
+            print(json.dumps(out, indent=2, ensure_ascii=False))
+            return 0 if out.get("valid") else 1
+        if args.command == "replay":
+            with _client(args) as client:
+                out = client.replay_historical(args.identifier)
+            print(json.dumps(out, indent=2, ensure_ascii=False))
+            return 0 if out.get("found") else 1
         parser.error("unknown command")
     except CLIError as exc:
         print(f"freshgate: error: {exc}", file=sys.stderr)

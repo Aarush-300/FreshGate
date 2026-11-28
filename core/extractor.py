@@ -21,6 +21,11 @@ from core.models import Claim, ExtractionResult, ExtractionStatus
 from core.llm import LLMClient, OpenAILLMClient
 from core.llm_manager import LLMProviderException, LLMErrorType
 from core.categories import category_registry
+from core.atomic_claims import (
+    decompose_compound_clause,
+    enrich_atomic_claim,
+    recover_malformed_claims_json,
+)
 
 logger = logging.getLogger("freshgate.extractor")
 
@@ -29,7 +34,7 @@ Analyze the provided text (which may include paragraphs, bullet lists, or tables
 
 For each claim extracted, provide:
 1. "id": Unique string identifier (e.g. "c1", "c2").
-2. "text": Complete, standalone factual statement. Resolve any pronouns ("he", "it", "they") with their actual entity referents so the statement is fully self-contained.
+2. "text": Complete, standalone factual statement. Preserve negation and time qualifiers exactly. Resolve any pronouns ("he", "it", "they") with their actual entity referents so the statement is fully self-contained.
 3. "type": Exactly one classification from:
    - "pricing": costs, token prices, subscription fees, rates, tiers, discounts.
    - "version": software releases, model versions, supported branches, EOL dates, deprecations.
@@ -203,7 +208,7 @@ class FallbackHeuristicExtractor:
 
     # 3. Leadership patterns: "Satya Nadella is the CEO of Microsoft"
     LEADERSHIP_PATTERN = re.compile(
-        r"([A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)+)\s+(?:is|serves as|was appointed|became)\s+(?:the\s+)?"
+        r"([A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)+)\s+(?:is(?:n['?]t|\s+not|\s+no longer)?|serves as|was appointed|became)\s+(?:the\s+)?"
         r"(?:active\s+)?(CEO|Chief Executive Officer|President|CTO|Chairman|Director)\s+of\s+([A-Z][a-zA-Z0-9_\.\-]+(?:\s+[A-Z][a-zA-Z0-9_\.\-]+)*)",
         re.IGNORECASE,
     )
@@ -386,7 +391,13 @@ class ClaimExtractor:
                 return True
         return False
 
-    async def extract(self, text: str) -> ExtractionResult:
+    async def extract(
+        self,
+        text: str,
+        *,
+        generated_at: Optional[str] = None,
+        policy_override: Optional[Dict[str, Any]] = None,
+    ) -> ExtractionResult:
         """Extract atomic factual claims, returning an explicit ExtractionResult model."""
         if not text or not text.strip():
             return ExtractionResult(claims=[], status="no_claims_detected")
@@ -455,7 +466,12 @@ class ClaimExtractor:
             except Exception as retry_err:
                 logger.error("JSON formatting retry failed: %s", retry_err)
 
-        # If data could not be parsed as a list, try chunk regex extraction or fallback
+        # If data could not be parsed as a list, try partial JSON array recovery before heuristic fallback
+        if not isinstance(data, list):
+            recovered = recover_malformed_claims_json(cleaned)
+            if recovered:
+                data = recovered
+
         if not isinstance(data, list):
             fallback_claims = self.fallback_extractor.extract(text)
             if fallback_claims:
@@ -552,24 +568,51 @@ class ClaimExtractor:
                 else:
                     stability = "high"
 
-            claim_id = f"c{len(claims) + 1}"
-
-            claims.append(
-                Claim(
-                    id=claim_id,
-                    text=claim_text,
-                    normalized_text=normalized,
-                    type=norm_type,
-                    entities=entities,
-                    numerical_value=str(num_val) if num_val else None,
-                    temporal_anchor=str(temp_anchor) if temp_anchor else None,
-                    extraction_confidence=conf,
-                    extraction_method="llm",
-                    volatility_score=vol_score,
-                    evidence_gap=ev_gap,
-                    temporal_stability=stability,
+            claim_id = str(item.get("id") or f"c{len(claims) + 1}")
+            split_clauses = decompose_compound_clause(claim_text)
+            sub_texts = split_clauses if len(split_clauses) > 1 else [claim_text]
+            for sub_t in sub_texts:
+                enriched = enrich_atomic_claim(
+                    {
+                        "id": f"c{len(claims) + 1}" if len(sub_texts) > 1 else claim_id,
+                        "text": sub_t,
+                        "type": norm_type,
+                        "entities": entities,
+                        "numerical_value": str(num_val) if num_val and len(sub_texts) == 1 else None,
+                        "temporal_anchor": str(temp_anchor) if temp_anchor else None,
+                        "extraction_confidence": conf,
+                    },
+                    generated_at=generated_at,
+                    policy_override=policy_override,
                 )
-            )
+                claims.append(
+                    Claim(
+                        id=enriched.id,
+                        text=enriched.text,
+                        normalized_text=normalize_claim_text(enriched.text),
+                        type=enriched.type,
+                        entities=enriched.entities,
+                        numerical_value=enriched.numerical_value,
+                        temporal_anchor=enriched.temporal_anchor,
+                        extraction_confidence=enriched.extraction_confidence,
+                        extraction_method="llm",
+                        volatility_score=vol_score,
+                        evidence_gap=ev_gap,
+                        temporal_stability=stability,
+                        entity=enriched.entity,
+                        attribute=enriched.attribute,
+                        claimed_value=enriched.claimed_value,
+                        unit=enriched.unit,
+                        location=enriched.location,
+                        jurisdiction=enriched.jurisdiction,
+                        product_version=enriched.product_version,
+                        explicit_temporal_refs=enriched.explicit_temporal_refs,
+                        answer_generated_at=enriched.answer_generated_at,
+                        volatility_class=enriched.volatility_class,
+                        verification_priority=enriched.verification_priority,
+                        verifiability_status=enriched.verifiability_status,
+                    )
+                )
 
         # Determine extraction status
         if total_items == 0:

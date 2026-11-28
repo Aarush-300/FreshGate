@@ -10,6 +10,11 @@ from dataclasses import dataclass, field
 from core.models import Claim
 
 
+def leadership_query(claim: Claim) -> str:
+    terms = re.sub(r"\b(?:isn't|isn?t|is not|is no longer|is)\b", " ", claim.text, flags=re.I)
+    return f"{' '.join(terms.rstrip('.').split())} official leadership latest appointment announcement"
+
+
 @dataclass
 class CategoryDefinition:
     name: str
@@ -278,7 +283,7 @@ class CategoryRegistry:
             default_ttl_seconds=86400,  # 24 hours
             min_confidence=0.85,
             preferred_domains=["reuters.com", "apnews.com", "bloomberg.com", "sec.gov"],
-            search_query_builder=lambda c: f"{c.text.rstrip('.')} current who is executive",
+            search_query_builder=leadership_query,
             freshness_half_life_seconds=86400,
             degradation_curve="exponential",
             volatility_pattern=r"(will|expected|announced|appointed|nominated|resigning|stepping down).*(ceo|chief|director|minister|leader|executive)"

@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import {
   Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, BookOpen, Check, ChevronDown,
   ChevronRight, CircleHelp, Clock3, FileClock, FlaskConical, Gauge, History, Leaf,
@@ -9,12 +7,13 @@ import {
 } from "lucide-react";
 import { api, jsonBody, patchBody, putBody, deleteReq, setUnauthorizedHandler } from "./api";
 import type {
-  ApiStatus, AuditRecord, Benchmark, Category, Claim, Health, Policy, RecordValue, Replay,
+  ApiStatus, AuditRecord, Category, Claim, Health, Policy, RecordValue, Replay,
   ProviderOption, Source, VerificationResult, WatchAlert, WatchClaim, User, UserSettings,
   EmailScheduleConfig,
 } from "./types";
+import { FreshGateV2IntelligenceTab, FreshGateV2VerifyInsights } from "./FreshGateV2Panel";
 
-type Section = "verify" | "system" | "benchmarks" | "audits" | "policies" | "watchtower" | "replay" | "profile";
+type Section = "verify" | "intelligence" | "system" | "audits" | "policies" | "watchtower" | "replay" | "profile";
 type LoadState<T> = { value: T | null; error: string | null };
 
 function initialTheme(): "light" | "dark" {
@@ -29,8 +28,8 @@ function initialTheme(): "light" | "dark" {
 
 const navigation: { id: Section; label: string; icon: typeof Activity; group?: string }[] = [
   { id: "verify", label: "Verify", icon: ShieldCheck },
-  { id: "system", label: "System", icon: Activity, group: "Operations" },
-  { id: "benchmarks", label: "Benchmarks", icon: FlaskConical },
+  { id: "intelligence", label: "Intelligence 2.0", icon: Gauge, group: "Operations" },
+  { id: "system", label: "System", icon: Activity },
   { id: "audits", label: "Audit log", icon: FileClock },
   { id: "policies", label: "Policy Studio", icon: Settings2, group: "Evidence" },
   { id: "watchtower", label: "Watchtower", icon: Search },
@@ -40,8 +39,8 @@ const navigation: { id: Section; label: string; icon: typeof Activity; group?: s
 
 const titleFor: Record<Section, string> = {
   verify: "Verify a response",
+  intelligence: "Freshness Intelligence 2.0",
   system: "System health",
-  benchmarks: "Benchmarks",
   audits: "Audit log",
   policies: "Policy Studio",
   watchtower: "Watchtower",
@@ -125,7 +124,6 @@ export function App() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [claims, setClaims] = useState<WatchClaim[]>([]);
   const [alerts, setAlerts] = useState<WatchAlert[]>([]);
-  const [benchmark, setBenchmark] = useState<LoadState<Benchmark>>({ value: null, error: null });
   const [refreshing, setRefreshing] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
 
@@ -134,7 +132,6 @@ export function App() {
     setAlerts([]);
     setPolicies([]);
     setCategories([]);
-    setBenchmark({ value: null, error: null });
     setProvider({ value: null, error: null });
     setDeployment({ value: null, error: null });
     setHealth({ value: null, error: null });
@@ -407,7 +404,6 @@ export function App() {
               onRefresh={() => void refreshWorkspace()}
             />
           )}
-          {section === "benchmarks" && <BenchmarkView data={benchmark} setData={setBenchmark} />}
           {section === "audits" && <AuditView />}
           {section === "policies" && <PolicyView policies={policies} categories={categories} onChanged={refreshWorkspace} />}
           {section === "watchtower" && (
@@ -424,7 +420,8 @@ export function App() {
               }}
             />
           )}
-          {section === "replay" && <ReplayView claims={claims} initialFingerprint={replayFingerprint} />}
+          {section === "replay" && <ReplayView initialFingerprint={replayFingerprint} />}
+          {section === "intelligence" && <FreshGateV2IntelligenceTab />}
           {section === "profile" && (
             <ProfileView
               user={user}
@@ -1090,6 +1087,7 @@ function VerifyView({ user, policies, onMonitor }: { user?: User | null; policie
         </section>
       </div>
       {result && <VerificationEvidence result={result} selectedClaim={selectedClaim} onSelect={setSelectedClaimId} onMonitor={(claim) => void monitor(claim)} />}
+      {result && <FreshGateV2VerifyInsights result={result as unknown as Record<string, unknown>} />}
     </>
   );
 }
@@ -1253,37 +1251,6 @@ function MetricsExplorer() {
   </>}</>;
 }
 
-function BenchmarkView({ data, setData }: { data: LoadState<Benchmark>; setData: (value: LoadState<Benchmark>) => void }) {
-  const [loading, setLoading] = useState(false);
-  const load = useCallback(async () => {
-    setLoading(true);
-    try { setData({ value: await api<Benchmark>("/api/benchmark"), error: null }); }
-    catch (cause) { setData({ value: null, error: cause instanceof Error ? cause.message : "Benchmark data could not be loaded." }); }
-    finally { setLoading(false); }
-  }, [setData]);
-  useEffect(() => { if (!data.value && !data.error) void load(); }, [data.value, data.error, load]);
-  return (
-    <>
-      <SectionHeading title="Benchmarks" detail="Evaluation results computed from the dataset currently served by FreshGate." action={<button className="secondary-button" onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? "spin" : ""} /> Refresh</button>} />
-      {data.error && <InlineNotice onDismiss={() => setData({ value: null, error: null })}>{data.error}</InlineNotice>}
-      {data.value ? (
-        <>
-          <p className="source-caption">Dataset totals returned by <code>/api/benchmark</code>. These describe the evaluation dataset, not live traffic or a production guarantee.</p>
-          <div className="result-summary benchmark-summary">
-            <div><span className="summary-label">Dataset items</span><strong className="serif-number">{data.value.total_items}</strong></div>
-            <div><span className="summary-label">Contradicted</span><strong className="serif-number">{data.value.stale_items}</strong></div>
-            <div><span className="summary-label">Confirmed</span><strong className="serif-number">{data.value.control_items}</strong></div>
-            <div><span className="summary-label">Partial or unverifiable</span><strong className="serif-number">{data.value.partial_or_unverifiable_items}</strong></div>
-          </div>
-          <section className="folio-panel markdown-panel"><div className="panel-heading"><h2>Benchmark notes</h2><FlaskConical size={18} className="panel-symbol" /></div>
-            <div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm]}>{data.value.results_md}</ReactMarkdown></div>
-          </section>
-        </>
-      ) : !data.error ? <LoadingLine /> : null}
-    </>
-  );
-}
-
 function AuditView() {
   const [key, setKey] = useState("");
   const [audits, setAudits] = useState<AuditRecord[] | null>(null);
@@ -1438,20 +1405,15 @@ function PolicyView({ policies, categories, onChanged }: { policies: Policy[]; c
     const read = (key: string) => String(values.get(key) ?? "").trim();
     const splitDomains = (key: string) => read(key).split(/[\s,]+/).filter(Boolean);
     const activeCategories = Array.from(form.querySelectorAll<HTMLInputElement>('input[name="categories"]:checked')).map((input) => input.value);
-    const cacheTtl = read("cache_ttl_seconds");
-    let cacheTtlSeconds: Record<string, number> | undefined;
-    try { if (cacheTtl) cacheTtlSeconds = JSON.parse(cacheTtl) as Record<string, number>; }
-    catch { setError("Cache TTL values must be valid JSON by category."); return; }
     const body: Record<string, unknown> = {
       name: read("name"), description: read("description"), enabled: values.get("enabled") === "on",
       ...(activeCategories.length ? { categories: activeCategories } : {}),
       preferred_domains: splitDomains("preferred_domains"), allowed_domains: splitDomains("allowed_domains"), blocked_domains: splitDomains("blocked_domains"),
-      verification_mode: read("verification_mode"), cache_enabled: values.get("cache_enabled") === "on",
+      verification_mode: read("verification_mode"),
     };
     for (const field of ["minimum_source_count", "minimum_source_authority", "minimum_freshness_score", "maximum_evidence_age_days"] as const) {
       const raw = read(field); if (raw) body[field] = Number(raw);
     }
-    if (cacheTtlSeconds) body.cache_ttl_seconds = cacheTtlSeconds;
     if (read("jurisdiction")) body.jurisdiction = read("jurisdiction");
     const policy = editing !== "new" ? editing : null;
     setBusyId(policy?.id ?? "new"); setError(null); setNotice(null);
@@ -1549,9 +1511,7 @@ function PolicyEditor({ policy, categories, busy, onCancel, onSubmit }: {
         <label className="field-group span-two"><span className="field-label">Preferred source domains</span><input name="preferred_domains" defaultValue={policy?.preferred_domains.join(", ") ?? ""} placeholder="Comma-separated domains" /></label>
         <label className="field-group span-two"><span className="field-label">Allowed source domains</span><input name="allowed_domains" defaultValue={policy?.allowed_domains.join(", ") ?? ""} placeholder="Leave blank to allow any eligible domain" /></label>
         <label className="field-group span-two"><span className="field-label">Blocked source domains</span><input name="blocked_domains" defaultValue={policy?.blocked_domains.join(", ") ?? ""} placeholder="domain-to-exclude.example" /></label>
-        <label className="field-group span-two"><span className="field-label">Cache TTL by category <span>JSON · OPTIONAL</span></span><textarea name="cache_ttl_seconds" rows={2} defaultValue={policy?.cache_ttl_seconds && Object.keys(policy.cache_ttl_seconds).length ? JSON.stringify(policy.cache_ttl_seconds, null, 2) : ""} placeholder="Service defaults" /></label>
         <label className="check-line"><input type="checkbox" name="enabled" defaultChecked={policy?.enabled ?? true} /><span>Policy enabled</span></label>
-        <label className="check-line"><input type="checkbox" name="cache_enabled" defaultChecked={policy?.cache_enabled ?? true} /><span>Cache eligible results</span></label>
       </div>
       <div className="editor-actions"><button type="button" className="secondary-button" onClick={onCancel}>Cancel</button><button className="primary-button" disabled={busy}>{busy ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}{policy ? "Save changes" : "Create policy"}</button></div>
     </form>
@@ -2079,7 +2039,9 @@ function WatchtowerView({ claims, alerts, categories, policies, onRefresh, onErr
   );
 }
 
-function ReplayView({ claims, initialFingerprint }: { claims: WatchClaim[]; initialFingerprint?: string }) {
+function ReplayView({ initialFingerprint }: { initialFingerprint?: string }) {
+  const [claims, setClaims] = useState<Pick<WatchClaim, "claim_fingerprint" | "claim_text">[]>([]);
+  const [indexLoaded, setIndexLoaded] = useState(false);
   const [fingerprint, setFingerprint] = useState(initialFingerprint ?? "");
   const [replay, setReplay] = useState<Replay | null>(null);
   const [comparison, setComparison] = useState<RecordValue | null>(null);
@@ -2109,10 +2071,21 @@ function ReplayView({ claims, initialFingerprint }: { claims: WatchClaim[]; init
   };
 
   useEffect(() => {
-    if (initialFingerprint) {
-      setFingerprint(initialFingerprint);
-      void load(undefined, initialFingerprint);
-    }
+    let active = true;
+    if (initialFingerprint) void load(undefined, initialFingerprint);
+    void api<typeof claims>("/api/history/claims").then((rows) => {
+      if (!active) return;
+      setClaims(rows);
+      setIndexLoaded(true);
+      if (!initialFingerprint && rows.length) {
+        const latest = rows[0].claim_fingerprint;
+        setFingerprint(latest);
+        void load(undefined, latest);
+      }
+    }).catch((cause) => {
+      if (active) setError(cause instanceof Error ? cause.message : "Claim history could not be loaded.");
+    });
+    return () => { active = false; };
   }, [initialFingerprint]);
 
   const compare = async () => {
@@ -2128,24 +2101,25 @@ function ReplayView({ claims, initialFingerprint }: { claims: WatchClaim[]; init
       <SectionHeading title="Replay" detail="Inspect immutable verification snapshots and compare how evidence changed over time." />
       <form className="access-strip replay-search" onSubmit={(event) => void load(event)}>
         <div className="access-icon"><History size={17} /></div>
-        <div className="access-copy"><strong>Find a claim history</strong><span>Choose a monitored claim or paste a 64-character claim fingerprint.</span></div>
+        <div className="access-copy"><strong>Find a claim history</strong><span>Choose a verified claim or paste a 64-character claim fingerprint.</span></div>
         <select
           value={fingerprint}
           onChange={(event) => {
             setFingerprint(event.target.value);
             if (event.target.value) void load(undefined, event.target.value);
           }}
-          aria-label="Select monitored claim"
+          aria-label="Select verified claim"
         >
-          <option value="">Select monitored claim</option>
+          <option value="">Select verified claim</option>
           {claims.map((claim) => (
-            <option key={claim.id} value={claim.claim_fingerprint}>{claim.claim_text.slice(0, 90)}</option>
+            <option key={claim.claim_fingerprint} value={claim.claim_fingerprint}>{claim.claim_text.slice(0, 90)}</option>
           ))}
         </select>
         <input value={fingerprint} onChange={(event) => setFingerprint(event.target.value)} aria-label="Claim fingerprint" placeholder="Claim fingerprint" />
         <button className="secondary-button" disabled={loading || !fingerprint.trim()}>{loading ? <LoaderCircle size={15} className="spin" /> : <Search size={15} />} Load history</button>
       </form>
       {error && <InlineNotice>{error}</InlineNotice>}
+      {indexLoaded && !claims.length && !replay && <InlineNotice>No verification history yet.</InlineNotice>}
       {replay && (
         <>
           <section className="folio-panel replay-history">
