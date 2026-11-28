@@ -40,7 +40,7 @@ def _policy_cache_key_suffix(
     mode: str,
     generated_at: Optional[str],
 ) -> str:
-    parts = [f"mode={mode}", f"gen={generated_at or ''}"]
+    parts = [f"rules={RULE_VERSION}", f"mode={mode}", f"gen={generated_at or ''}"]
     if policy:
         parts.append(f"pol={policy.id}")
         parts.append(f"pref={','.join(sorted(policy.preferred_domains))}")

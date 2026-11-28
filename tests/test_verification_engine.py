@@ -12,6 +12,12 @@ from core.verifier_orchestrator import _derive_deterministic_evaluations
 
 
 @pytest.mark.parametrize(("claim", "report", "expected"), [
+    ("Alex Smith is the CEO of Acme.", "Alex Smith is the founder, chairman and CEO of Acme, which he originally founded in 2004.", "supports"),
+    ("Alex Smith is not the CEO of Acme.", "[...] Alex Smith is the Chief Executive Officer, Founder and Chairman of Acme.", "contradicts"),
+    ("Alex Smith is the CEO of Acme.", "Alex Smith has served as CEO of Acme since 2004.", "supports"),
+    ("Alex Smith is the CEO of Acme.", "Alex Smith was the founder and CEO of Acme.", "contextual"),
+    ("Alex Smith is the CEO of Acme.", "Alex Smith is the founder and former CEO of Acme.", "contextual"),
+    ("Alex Smith is the CEO of Acme.", "Alex Smith is the founder and CEO of Acme Robotics.", "contextual"),
     ("Alex Smith is the CEO of Acme.", "Acme has reinstated Alex Smith as President and Chief Executive Officer, effective immediately.", "supports"),
     ("Alex Smith is no longer the CEO of Acme.", "Acme (EX: AC) today announced that effective immediately, Alex Smith has been reinstated as President and Chief Executive Officer.", "contradicts"),
     ("Alex Smith is not the CEO of Acme.", "Alex Smith is no longer the CEO of Acme.", "supports"),
