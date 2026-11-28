@@ -1,157 +1,114 @@
-# FreshGate 2.0
+# FreshGate
 
-FreshGate 2.0 is a **temporally grounded, evidence-validated AI claim verification and stale-answer prevention gateway**. Built around the **Tavily Search (`/search`)** and **Tavily Extract (`/extract`)** REST APIs, FreshGate 2.0 separates what an answer claimed at generation time from what authoritative web sources establish today—distinguishing claims that became outdated (`STALE`) from claims that were already false when generated (`INCORRECT_AT_ORIGIN`), currently contradicted claims with unknown provenance (`CONTRADICTED`), genuinely disputed facts (`CONFLICTING`), unsupported claims (`UNVERIFIABLE`), and subjective or non-factual statements (`NOT_APPLICABLE`).
+FreshGate checks whether the time-sensitive claims in an AI answer still hold up. Give it a support reply, release note, or other generated text. It identifies individual claims, retrieves evidence with Tavily, and returns a verdict, a freshness score, and the passages behind the decision.
 
-FreshGate 2.0 preserves 100% compatibility with existing FreshGate APIs, the native Bifrost Go gateway hook (`POST /api/plugin/verify`), the OpenAI-compatible HTTP proxy (`/v1/chat/completions`, `/proxy/v1/chat/completions`), streaming background verification, Policy Studio, Watchtower monitoring, Evidence Replay, CLI, and React dashboard while adding immutable source revisions, quote-substring verification, 5-clock temporal reasoning, deterministic verdict rules (`R0`–`R7`), a **Temporal Truth Graph**, a **Claim Dependency Graph**, **Predictive Freshness Risk**, **Automatic Stale-Answer Repair**, and **Evidence-Backed Answer Certificates**.
+For example, “Python 2.7 is currently supported” makes a claim about a particular point in time. A vendor’s end-of-support notice can establish when support ended. If you also supply the date the answer was written, FreshGate can distinguish an answer that went stale from one that was already wrong.
 
----
+## Run locally
 
-## Core Architecture Overview
+Start in the project directory containing `run.ps1`, `requirements.txt`, and `dashboard/`. Use Python 3.11+ and Node.js 22.12+ with npm. The local configuration uses SQLite. Live dashboard checks need a Tavily key and a configured AI provider.
 
-```mermaid
-flowchart LR
-    U["AI Answer / LLM Completion / Gateway Traffic"] --> EX["Atomic Claim Extractor & Volatility Classifier"]
-    EX --> R0{"Verifiability & R0 Gate"}
-    R0 -- "Opinion / Prediction / Hypothetical" --> NA["NOT_APPLICABLE (0 Tavily calls)"]
-    R0 -- "Factual Claim" --> DG["Claim Dependency Graph (DAG)"]
-    DG --> CH{"Volatility-Aware Cache"}
-    CH -- "Hit (unless bypass_cache)" --> SC["Multi-Dimensional Scorer & Risk"]
-    CH -- "Miss" --> TV["6-Pass Adaptive Tavily /search + /extract"]
-    TV --> SR["Immutable Source Revisions (SHA-256)"]
-    SR --> QV["Strict Quotation Validation & Sanitizer"]
-    QV --> SA["Entity-Aware Authority & Syndication Dedup"]
-    SA --> TC["5-Clock Temporal Analyzer & Truth Graph"]
-    TC --> VR["Deterministic Settlement Engine (R0-R7)"]
-    VR --> RP["Automatic Repair Engine (5 Modes)"]
-    RP --> SC
-    SC --> CERT["SHA-256 / HMAC Answer Certificate + Relational Audit"]
-```
-
----
-
-## Key Capabilities & Differentiators
-
-| Capability | FreshGate 1.0 | FreshGate 2.0 | Implementation |
-| --- | --- | --- | --- |
-| Claim verdicts | 4 legacy (`confirmed`, `contradicted`, `partially_supported`, `unverifiable`) | **7 canonical** (`SUPPORTED`, `STALE`, `INCORRECT_AT_ORIGIN`, `CONTRADICTED`, `CONFLICTING`, `UNVERIFIABLE`, `NOT_APPLICABLE`) + additive legacy mapping | [schemas_v2.py](core/schemas_v2.py), [verdict_engine.py](core/verdict_engine.py) |
-| Web retrieval | Single Tavily search snippet pass | **6-pass adaptive Tavily `/search` + `/extract`** (`fast`, `standard`, `deep`, `adaptive`) with retry, coalescing, SSRF protection, and credit telemetry | [tavily_engine.py](core/tavily_engine.py) |
-| Quotation grounding | Unchecked LLM quotes against snippets | **NFKC / markdown-folded substring & offset validation** rejecting fabricated and citation-only fragments | [evidence.py](core/evidence.py) |
-| Source independence | Counted raw search rows | **Press-wire pattern & 4-gram shingle clustering** deduplicating syndicated mirrors | [source_authority.py](core/source_authority.py) |
-| Temporal intelligence | Single `published_date` recency weight | **5-clock separation** (`answer_generated_at`, `published_at`, `updated_at`, `retrieved_at`, `effective_at`) + **Temporal Truth Graph** | [temporal.py](core/temporal.py), [temporal_graph.py](core/temporal_graph.py) |
-| Value & scope matching | String/LLM comparison | **Typed value parser** catching currency, billing period (`monthly` vs `annual`), tier, version, and unit mismatches | [value_normalizer.py](core/value_normalizer.py) |
-| Multi-claim cascades | Independent claim checks | **Claim Dependency Graph (DAG)** propagating `requires_review` when prerequisite facts change | [dependency_graph.py](core/dependency_graph.py) |
-| Stale-answer repair | Advisory text suggestions only | **5 configurable repair modes** (`detection_only`, `suggest_corrections`, `auto_repair`, `block_unsupported`, `human_review`) with deterministic re-verification | [repair.py](core/repair.py) |
-| Integrity receipts | Append-only snapshots | **SHA-256 / optional HMAC Answer Certificates** & offline historical vs live Evidence Replay 2.0 | [certificates.py](core/certificates.py), [replay.py](core/replay.py) |
-| Interfaces | HTTP API, Bifrost Go hook, Proxy, CLI, React UI | Same + **`freshgate` Python SDK**, **V2 Intelligence API (`/api/v2/*`)**, **V2 Dashboard Panel**, updated CLI | [freshgate/](freshgate/__init__.py), [v2_intelligence.py](server/routes/v2_intelligence.py) |
-
----
-
-## Installation & Configuration
-
-### Prerequisites
-- **Python 3.11+** (tested locally on Python `3.14.10` in `.venv`)
-- **Node.js 22+ & npm** (tested locally building `dashboard/` with Vite 7)
-- Optional for production container/native plugin: **Docker** and **Go 1.27.3 + CGO** on Linux/WSL2
-
-### Local Environment Setup
-
-Copy the environment template if you do not already have a `.env` file (never overwrite an existing `.env` with live credentials):
+### Windows
 
 ```powershell
-# Windows PowerShell
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-npm ci --prefix dashboard
-npm run build --prefix dashboard
+.\run.ps1
 ```
 
+The launcher prepares the virtual environment, installs missing dependencies, builds the dashboard when needed, and prints the address to open. It starts at **http://127.0.0.1:8127** and tries the next free port if the default is busy. Set `$env:FRESHGATE_PORT` before launching to choose a specific port.
+
+### macOS or Linux
+
 ```bash
-# Linux / macOS
 test -f .env || cp .env.example .env
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 npm ci --prefix dashboard
 npm run build --prefix dashboard
+python -m uvicorn server.app:app --host 127.0.0.1 --port 8000
 ```
 
-### Important Environment Variables
+Open **http://127.0.0.1:8000** for this manual launch. Both launch methods serve the dashboard at `/` and the interactive API documentation at `/docs`.
 
-| Variable | Purpose | Default / Notes |
-| --- | --- | --- |
-| `TAVILY_API_KEY` | Official Tavily `/search` and `/extract` REST credential | Required for live web retrieval |
-| `OPENAI_API_KEY` | LLM provider key for extraction and structured judging | Works with OpenAI, Groq (`OPENAI_BASE_URL`), etc. |
-| `OPENAI_BASE_URL` | Custom OpenAI-compatible base URL | e.g. Groq or local vLLM/Ollama |
-| `LLM_MODEL` | Model identifier for claim extraction and evidence interpretation | Loaded from `.env` |
-| `FRESHGATE_STORE` | Persistence backend: `sqlite` or `mongo` | `sqlite` for local single-user dev |
-| `MONGODB_URI` | MongoDB connection string when `FRESHGATE_STORE=mongo` | Used for shared multi-user production |
-| `FRESHGATE_SESSION_SECRET` | Signs HTTP sessions and encrypts stored provider credentials | Auto-generated ephemeral secret if unset locally |
-| `FRESHGATE_API_KEY` | Shared secret for plugin/proxy/CLI gateway auth | Optional in local dev |
-| `FRESHGATE_ADMIN_KEY` | Operator credential for admin audit logs & system views | Required for admin-only inspection |
-| `FRESHGATE_CERTIFICATE_SIGNING_KEY` | Optional HMAC-SHA256 key for cryptographic certificate signing | SHA-256 content hash still enforced when unset |
-| `FRESHGATE_CACHE_TTL` | Default fallback TTL override for legacy caches | Volatility-aware TTL profiles apply automatically |
+## Verify your first answer
 
----
+1. Create a local account or sign in. In **Profile**, select your AI provider and model, enter its API key if required, and save your Tavily key. Dashboard checks use the signed-in user’s credentials. The server-level keys in `.env` serve the gateway and plugin.
+2. Open **Verify**. Paste `Python 2.7 is currently supported.` or upload a document. Run verification and select a claim in the results.
+3. Read the verdict and explanation, then open a citation to check its wording, date, and scope. The topic brief draws up to six distinct lines from the returned excerpts. The news section highlights the newest dated excerpt available for that claim. Thin or undated evidence can produce a shorter brief or no dated update.
+4. Choose **Monitor claim** to schedule future checks in **Watchtower**. Use **Replay** to compare saved observations when the evidence or verdict changes.
 
-## Running FreshGate 2.0
+**Policy Studio** configures evidence requirements, **Audit log** records verification runs, and **System** shows service and provider health.
 
-### Start Backend Server & Dashboard
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn server.app:app --host 127.0.0.1 --port 8000
-```
-Open `http://127.0.0.1:8000` for the built React dashboard (`dashboard/dist/`) and `http://127.0.0.1:8000/docs` for OpenAPI interactive documentation.
+## Read a verification result
 
-### Run the Python SDK
-```python
-import freshgate
+| Canonical verdict | What the evidence establishes |
+| --- | --- |
+| `SUPPORTED` | Admissible sources support the claim. |
+| `STALE` | The claim held when the answer was generated and a later change made it outdated. |
+| `INCORRECT_AT_ORIGIN` | The available dates place the contradiction at or before generation. |
+| `CONTRADICTED` | Current evidence contradicts the claim. Its status at generation may be unknown. |
+| `CONFLICTING` | Credible sources disagree and their timing does not resolve the disagreement. |
+| `UNVERIFIABLE` | The check lacks enough admissible evidence to settle the claim. |
+| `NOT_APPLICABLE` | The statement falls outside factual verification, such as an opinion. |
 
-res = freshgate.verify(
-    "Product X costs $20 monthly.",
-    generated_at="2026-01-15",
-    mode="standard",
-    repair_mode="auto_repair",
-)
-print(res.verdict, res.freshness_score, res.corrected_answer)
-print(res.certificate["certificate_content_hash"])
-```
+The API can return both a canonical verdict and a simpler dashboard label such as `confirmed` or `contradicted`. The **freshness score** is a 0–100 rating calculated after the verdict, using evidence properties such as recency, authority, and agreement. A score of 52 on an unresolved claim expresses the scorer’s rating for that evidence. FreshGate does not assign a probability of truth. **Mean score** averages the claims that received a score. A factual sentence can also be skipped during volatility triage and receive no score.
 
-### Run the Developer CLI
+## How verification works
+
+1. **Extract and triage.** The pipeline separates factual assertions, identifies facts likely to change, and checks for a reusable result under the active policy.
+2. **Search and extract.** Tavily searches can target official sources, historical evidence, recent leadership news, or evidence that would overturn the claim. Standard and deep checks can extract selected pages for more context. Routing depends on the claim, mode, and remaining budget.
+3. **Validate the evidence.** FreshGate checks proposed quotations against retrieved text, groups syndicated copies, and compares scope such as product tier, currency, or billing period. A page’s publication date and a change’s effective date are tracked separately.
+4. **Settle and record.** Rules combine admissible evidence, dates, and source independence. If the AI judge is unavailable, a fallback handles scoped value comparisons and explicit CEO statements, including immediately effective appointments and reinstatements. Ambiguous wording can remain unresolved. The resulting evidence and decision trace support later inspection or replay.
+
+For the implementation details, see [Tavily integration](TAVILY_INTEGRATION.md), [temporal reasoning](TEMPORAL_ENGINE.md), and [verdict rules](VERDICT_RULES.md).
+
+## Use the API or CLI
+
+`POST /verify` accepts an `answer` and optional fields including `generated_at`, `mode`, and `policy_id`. Supplying a generation date is especially useful for historical checks. This example uses the default OpenAI provider and the manual server address. Set the two key variables in your shell and substitute the address printed by your launcher.
+
 ```bash
-freshgate verify --answer "Python 2.7 is the currently supported stable Python release." --generated-at 2026-01-15 --mode standard --repair-mode suggest_corrections
-freshgate certificate ver-1234567890abcdef
-freshgate replay ver-1234567890abcdef --live
+curl http://127.0.0.1:8000/verify \
+  -H "Content-Type: application/json" \
+  -H "X-LLM-API-Key: $OPENAI_API_KEY" \
+  -H "X-Tavily-API-Key: $TAVILY_API_KEY" \
+  -d '{"answer":"Python 2.7 is currently supported.","generated_at":"2026-01-01","mode":"standard"}'
 ```
 
-### Run Tests, Benchmarks, Ablation & Demo
-```powershell
-# Full offline unit + integration + adversarial pytest suite (249 tests)
-.\.venv\Scripts\python.exe -m pytest -m "not live" --basetemp=".pytest_tmp" -q
+The response includes a run-level `summary` and a `claims` array. For each checked claim, inspect `verdict`, `explanation`, `score`, and `sources`; the detailed engine also supplies `canonical_verdict` and `reason_code`.
 
-# 7-scenario repeatable offline demonstration
-.\.venv\Scripts\python.exe scripts/demo_freshgate2.py
+From the project root with the virtual environment active, the CLI can run the same check. For the Windows launcher's default address:
 
-# 3-level V2 benchmark (add --live to also exercise live Tavily + configured LLM)
-.\.venv\Scripts\python.exe bench/run_v2_benchmark.py
-
-# 8-arm progressive ablation study (160 held-out claims)
-.\.venv\Scripts\python.exe bench/run_v2_ablation.py
+```shell
+python -m cli status --url http://127.0.0.1:8127
+python -m cli verify --url http://127.0.0.1:8127 --text "Python 2.7 is currently supported." --generated-at 2026-01-01 --format json
 ```
 
----
+CLI verification reads `OPENAI_API_KEY` and `TAVILY_API_KEY` from the shell environment. Gateway integrations include an OpenAI-compatible chat proxy and a native Bifrost hook. See the [CLI guide](docs/developer-cli.md), [plugin setup](plugin/README.md), and [environment template](.env.example) for integration and storage settings.
 
-## Project Layout & Documentation Map
+## Tests, demo, and evaluation
 
-- Core engine: [core/](core/) (`pipeline.py`, `verifier_orchestrator.py`, `tavily_engine.py`, `evidence.py`, `temporal.py`, `temporal_graph.py`, `verdict_engine.py`, `dependency_graph.py`, `repair.py`, `certificates.py`, `persistence_v2.py`, `mongo_store_v2.py`)
-- Server & V2 API: [server/](server/) (`app.py`, `routes/v2_intelligence.py`, `routes/policies.py`, `routes/watchtower.py`, `routes/replay.py`)
-- Native Bifrost plugin: [plugin/](plugin/) (`freshgate_plugin.go`, `freshgate.so`)
-- Python SDK & CLI: [freshgate/](freshgate/__init__.py), [cli/](cli/)
-- Frontend Dashboard: [dashboard/src/](dashboard/src/) (`App.tsx`, `FreshGateV2Panel.tsx`)
-- V2 Documentation Suite:
-  - [ARCHITECTURE.md](ARCHITECTURE.md) | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | [MIGRATION_REPORT.md](MIGRATION_REPORT.md)
-  - [TEMPORAL_ENGINE.md](TEMPORAL_ENGINE.md) | [TAVILY_INTEGRATION.md](TAVILY_INTEGRATION.md) | [VERDICT_RULES.md](VERDICT_RULES.md)
-  - [API_COMPATIBILITY.md](API_COMPATIBILITY.md) | [SECURITY.md](SECURITY.md) | [REGRESSION_REPORT.md](REGRESSION_REPORT.md)
-  - [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md) | [ABLATION_STUDY.md](ABLATION_STUDY.md) | [DEMO_GUIDE.md](DEMO_GUIDE.md)
-  - [JUDGING_RUBRIC.md](JUDGING_RUBRIC.md) | [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)
-  - Existing FreshGate guides preserved in [docs/](docs/).
+With the virtual environment active, install the development dependencies and run the offline checks:
 
-Released under the [MIT License](LICENSE).
+```shell
+python -m pip install -r requirements-dev.txt
+python -m pytest -m "not live" -q
+python scripts/demo_freshgate2.py
+python bench/run_v2_benchmark.py
+```
+
+The demo uses recorded or synthetic fixtures and runs without live provider keys. The recorded pipeline benchmark matched **179 of 180** expected development verdicts and **160 of 160** held-out fixture verdicts. Open-web coverage is a separate question. In the four-case live evaluation, two factual statements were skipped during volatility triage. The Python 2.7 case reached a verdict in **7.05 seconds**, using **5 API calls and 6 credits**. See the [benchmark report](BENCHMARK_RESULTS.md) and [known limitations](KNOWN_LIMITATIONS.md) for the datasets, conditions, and individual outcomes.
+
+## Repository guide
+
+| Path | Contents |
+| --- | --- |
+| [core/](core/) | Extraction, Tavily retrieval, evidence validation, verdicts, scoring, and persistence |
+| [server/](server/) | FastAPI application, authentication, proxy, and feature routes |
+| [dashboard/](dashboard/) | React and TypeScript dashboard |
+| [cli/](cli/) and [freshgate/](freshgate/) | Command-line client and Python SDK |
+| [plugin/](plugin/) | Native Bifrost gateway integration |
+| [tests/](tests/) and [bench/](bench/) | Regression tests, fixtures, and benchmark runners |
+| [docs/](docs/) | Feature guides and operations documentation |
+
+FreshGate is distributed under the [MIT License](LICENSE).
