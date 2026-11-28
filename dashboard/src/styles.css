@@ -293,6 +293,10 @@ tbody tr:last-child td { border-bottom: 0; }
 .text-button.danger:hover:not(:disabled), .text-button.danger-action:hover:not(:disabled) { background: var(--rust-wash); color: var(--rust); }
 .text-button.small { min-height: 22px; font-size: 10px; }
 .source-notes { margin-top: 17px; border-top: 1px solid var(--rule-light); }
+.topic-brief { color: var(--ink-soft); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.topic-brief ul { padding-left: 1.25rem; margin: 6px 0; }
+.topic-brief li + li { margin-top: 5px; }
+.topic-brief p { margin: 6px 0; }
 .notes-heading { display: flex; justify-content: space-between; gap: 10px; padding: 11px 0 3px; }
 .notes-heading h4 { margin: 0; font: 540 16px var(--serif); }
 .notes-heading span { padding-top: 4px; color: var(--ink-faint); font-size: 9px; }

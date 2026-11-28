@@ -118,12 +118,51 @@ def _extract_candidate_value_from_text(text: str) -> Optional[str]:
     return None
 
 
+_CEO_TITLE = r"(?:CEO|chief executive officer)"
+_CEO_CLAIM = re.compile(
+    rf"(?P<person>[\w’'-]+(?: [\w’'-]+){{1,5}}) is (?P<negative>not |no longer )?"
+    rf"(?:the )?(?:current )?{_CEO_TITLE} (?:of|at) (?P<org>[\w&’'-]+(?: [\w&’'-]+){{0,6}})[.!]?",
+    re.IGNORECASE,
+)
+
+
+def _ceo_evidence(claim_match: re.Match, body: str) -> Tuple[str, Optional[str]]:
+    """Identify an explicit current CEO statement or immediately effective appointment."""
+    person = rf"\b{re.escape(claim_match['person'])}\b"
+    org = rf"\b{re.escape(claim_match['org'])}\b"
+    title = rf"(?:president(?: and |,\s*))?{_CEO_TITLE}"
+    appointment = r"(?:appointed|reinstated)"
+    issuer = rf"{org}(?:\s*\([^)]{{1,40}}\))? (?:today )?announced that (?:effective immediately,? )?"
+    role_change = (
+        rf"(?:{issuer}{person} has been {appointment}|{org} has {appointment} {person})"
+        rf" as {title}\b(?!\s+(?:of|at|for)\b)"
+    )
+    current = rf"{person} (?:is|serves as) (?P<negative>not |no longer )?(?:the )?(?:current )?{_CEO_TITLE} (?:of|at) {org}"
+    findings = {}
+    for sentence in re.split(r"(?<=[.!?])\s+|[\r\n]+", body):
+        if re.search(r"\b(?:if|whether|rumou?rs?|denied|falsely|incorrectly|previously|formerly|until|will|would|could|might|but)\b|\?", sentence, re.I):
+            continue
+        statement = re.fullmatch(current + r"[.!]?", sentence.strip(), re.I)
+        if statement:
+            holds_office = not statement['negative']
+        elif re.search(role_change, sentence, re.I) and re.search(r"\beffective immediately\b", sentence, re.I):
+            holds_office = True
+        else:
+            continue
+        stance = "supports" if holds_office == (not claim_match['negative']) else "contradicts"
+        findings[stance] = sentence.strip()
+    if len(findings) == 1:
+        return next(iter(findings.items()))
+    return "contextual", None
+
+
 def _derive_deterministic_evaluations(
     claim_dict: Dict[str, Any],
     raw_results: List[Dict[str, Any]],
 ) -> Tuple[List[Dict[str, Any]], Optional[str], Optional[str]]:
     """Deterministic fallback interpreter using typed scope/value comparison when LLM output is unavailable or partial."""
     claim_text = str(claim_dict.get("text") or "")
+    ceo_claim = _CEO_CLAIM.fullmatch(claim_text.strip())
     claimed_val = str(claim_dict.get("claimed_value") or "").strip()
     evals: List[Dict[str, Any]] = []
     suggested_val = None
@@ -139,7 +178,12 @@ def _derive_deterministic_evaluations(
         cand_val = _extract_candidate_value_from_text(body)
 
         stance = "contextual"
-        if any(w in body_lower for w in ("end-of-life", "end of life", "eol", "sunset", "no longer supported", "unsupported", "deprecated", "discontinued", "shut down")):
+        quotation = None
+        if ceo_claim:
+            stance, quotation = _ceo_evidence(ceo_claim, body)
+            cand_val = None
+            eff_date = extract_effective_date_from_text(quotation or "")[0]
+        elif any(w in body_lower for w in ("end-of-life", "end of life", "eol", "sunset", "no longer supported", "unsupported", "deprecated", "discontinued", "shut down")):
             if any(w in claim_text.lower() for w in ("supported", "current", "active", "available", "latest")):
                 stance = "supersedes" if ("previously" in body_lower or "reached" in body_lower or "since" in body_lower or "sunset" in body_lower) else "contradicts"
                 correction = "Version or product reached End-of-Life / is no longer active per official documentation."
@@ -157,7 +201,7 @@ def _derive_deterministic_evaluations(
         evals.append({
             "url": url,
             "stance": stance,
-            "quotation": None,  # Let validate_quotation locate verified passage directly
+            "quotation": quotation,
             "extracted_value": cand_val,
             "effective_date": eff_date,
         })

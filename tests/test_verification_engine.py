@@ -8,6 +8,24 @@ from core.sources import SourceValidator
 from core.extractor import ClaimExtractor
 from core.verifier import ClaimVerifier
 from core.llm import LLMClient
+from core.verifier_orchestrator import _derive_deterministic_evaluations
+
+
+@pytest.mark.parametrize(("claim", "report", "expected"), [
+    ("Alex Smith is the CEO of Acme.", "Acme has reinstated Alex Smith as President and Chief Executive Officer, effective immediately.", "supports"),
+    ("Alex Smith is no longer the CEO of Acme.", "Acme (EX: AC) today announced that effective immediately, Alex Smith has been reinstated as President and Chief Executive Officer.", "contradicts"),
+    ("Alex Smith is not the CEO of Acme.", "Alex Smith is no longer the CEO of Acme.", "supports"),
+    ("Alex Smith is the CEO of Acme.", "AnotherCo has appointed Alex Smith as CEO, effective immediately.", "contextual"),
+    ("Alex Smith is the CEO of Acme.", "Acme has appointed Alex Smith as CEO of AnotherCo, effective immediately.", "contextual"),
+    ("Alex Smith is the CEO of Acme.", "Rumors suggest Acme has appointed Alex Smith as CEO, effective immediately.", "contextual"),
+    ("Alex Smith is the CEO of Acme.", "Acme will appoint Alex Smith as CEO next year.", "contextual"),
+])
+def test_ceo_fallback_binds_person_role_and_organization(claim, report, expected):
+    rows, _, _ = _derive_deterministic_evaluations(
+        {"text": claim}, [{"url": "https://example.com/report", "content": report}]
+    )
+    assert rows[0]["stance"] == expected
+    assert rows[0]["quotation"] == (report if expected != "contextual" else None)
 
 
 class MockLLM(LLMClient):

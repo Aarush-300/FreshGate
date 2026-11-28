@@ -11,9 +11,10 @@ import type {
   ProviderOption, Source, VerificationResult, WatchAlert, WatchClaim, User, UserSettings,
   EmailScheduleConfig,
 } from "./types";
-import { FreshGateV2IntelligenceTab, FreshGateV2VerifyInsights } from "./FreshGateV2Panel";
+import { FreshGateV2VerifyInsights } from "./FreshGateV2Panel";
+import { buildTopicBrief } from "./topicBrief";
 
-type Section = "verify" | "intelligence" | "system" | "audits" | "policies" | "watchtower" | "replay" | "profile";
+type Section = "verify" | "system" | "audits" | "policies" | "watchtower" | "replay" | "profile";
 type LoadState<T> = { value: T | null; error: string | null };
 
 function initialTheme(): "light" | "dark" {
@@ -28,8 +29,7 @@ function initialTheme(): "light" | "dark" {
 
 const navigation: { id: Section; label: string; icon: typeof Activity; group?: string }[] = [
   { id: "verify", label: "Verify", icon: ShieldCheck },
-  { id: "intelligence", label: "Intelligence 2.0", icon: Gauge, group: "Operations" },
-  { id: "system", label: "System", icon: Activity },
+  { id: "system", label: "System", icon: Activity, group: "Operations" },
   { id: "audits", label: "Audit log", icon: FileClock },
   { id: "policies", label: "Policy Studio", icon: Settings2, group: "Evidence" },
   { id: "watchtower", label: "Watchtower", icon: Search },
@@ -39,7 +39,6 @@ const navigation: { id: Section; label: string; icon: typeof Activity; group?: s
 
 const titleFor: Record<Section, string> = {
   verify: "Verify a response",
-  intelligence: "Freshness Intelligence 2.0",
   system: "System health",
   audits: "Audit log",
   policies: "Policy Studio",
@@ -222,10 +221,6 @@ export function App() {
       setUnauthorizedHandler(null);
     };
   }, [resetWorkspace]);
-
-  useEffect(() => {
-    document.title = `FreshGate · ${titleFor[section]}`;
-  }, [section]);
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -421,7 +416,6 @@ export function App() {
             />
           )}
           {section === "replay" && <ReplayView initialFingerprint={replayFingerprint} />}
-          {section === "intelligence" && <FreshGateV2IntelligenceTab />}
           {section === "profile" && (
             <ProfileView
               user={user}
@@ -1171,11 +1165,28 @@ function ClaimFolio({ claim, onMonitor }: { claim: Claim; onMonitor: () => void 
           )}
         </div>
         {claim.explanation && <p className="claim-explanation">{claim.explanation}</p>}
+        <TopicBrief claim={claim} />
         <div className="source-notes"><div className="notes-heading"><h4>Source notes</h4><span>{sources.length ? `${sources.length} ${sources.length === 1 ? "source" : "sources"}` : "No sources returned"}</span></div>
           {sources.length ? sources.map((source, index) => <SourceNote key={`${source.url}-${index}`} source={source} index={index + 1} />) : <p className="muted-line">The verification returned no source citations for this claim.</p>}
         </div>
       </div>
     </section>
+  );
+}
+
+function TopicBrief({ claim }: { claim: Claim }) {
+  const { summary, latest } = buildTopicBrief(claim);
+  return (
+    <div className="source-notes topic-brief">
+      <div className="notes-heading"><h4>Topic summary</h4></div>
+      {summary.length ? <ul>{summary.map(line => <li key={line.text}>
+        {line.text} <a href={line.source.url} target="_blank" rel="noreferrer" aria-label={`Read source ${line.number}`}>[{line.number}]</a>
+      </li>)}</ul> : <p>The sources returned too little detail for a topic summary.</p>}
+      <div className="notes-heading"><h4>Latest news from the sources</h4></div>
+      {latest ? <p><strong>{new Date(latest.source.published!).toLocaleDateString(undefined, { dateStyle: "medium", timeZone: "UTC" })}</strong> · {summary.includes(latest) ? "Latest available report" : latest.text}{" "}
+        <a href={latest.source.url} target="_blank" rel="noreferrer" aria-label={`Read source ${latest.number}`}>[{latest.number}]</a>
+      </p> : <p>No dated source excerpt is available for this claim.</p>}
+    </div>
   );
 }
 
